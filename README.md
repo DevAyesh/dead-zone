@@ -1,10 +1,10 @@
 # Project Deadzone
 
-An original browser-based cooperative survival game. **M1 is solo training only.**
+An original browser-based cooperative survival game. **Playable slice: solo training and private multiplayer movement. Combat is not implemented yet.**
 
 ```bash
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, Shift sprints, Space jumps, C crouches, and Esc pauses. Mouse aiming uses pointer lock; drag-to-look is available where locking is denied. Arrow keys also support forward/back and turning.
@@ -15,6 +15,19 @@ Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, 
 - Client, server, and shared packages are separate. The yard meshes and colliders come from the same shared level layout.
 - The crouch lowers camera height and walking speed; the collision capsule is unchanged in M1.
 - The yard uses original procedural geometry and materials. No external art or audio included.
+
+## Multiplayer development
+
+Start the website as above and run `npm run server` in a second terminal. Open
+`http://127.0.0.1:5173` in two independent browser sessions. Enter nicknames,
+create and join the same private room, ready both players, then start as host.
+Use **Enter match** in each browser. A refresh in the same tab can resume the
+seat within 60 seconds.
+
+Vite forwards local WebSocket connections to port 4100. For an independently
+hosted client, set `VITE_SERVER_URL` before building and set `ALLOWED_ORIGINS`
+on the server to the exact frontend origin. The staged public pilot is
+documented in [Networking](docs/NETWORKING.md); no public endpoint was opened.
 
 ## Milestones
 
@@ -28,4 +41,4 @@ Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, 
 8. Profiling and QA.
 9. Local, Funnel, Vercel and VPS deployment guides.
 
-No public endpoint is published in M1. A cloud browser test does not validate a player's Tailscale or VPS setup.
+No public endpoint is published. A cloud browser test does not validate a player's Tailscale or VPS setup.

@@ -6,5 +6,5 @@ export default defineConfig({
   executablePath: process.env.CHROMIUM_PATH,
   args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
  }},
- webServer: { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: false },
+ webServer: [{command:'npm run server',url:'http://127.0.0.1:4100/health',reuseExistingServer:false}, { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: false }],
 })

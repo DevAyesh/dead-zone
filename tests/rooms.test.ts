@@ -1,0 +1,58 @@
+import { afterEach, expect, it } from 'vitest'
+import { createServer } from 'node:http'
+import { io,type Socket } from 'socket.io-client'
+import { setupRooms } from '../server/src/rooms'
+import { idle,type Admission,type Reply,type Snapshot } from '../shared/src/protocol'
+let close: (()=>Promise<unknown>)|undefined
+const sockets:Socket[]=[]
+afterEach(async()=>{
+ for(const s of sockets.splice(0))s.disconnect()
+ await close?.()
+ close=undefined
+})
+async function harness(){
+ const h=createServer()
+ const origin='http://localhost:5173'
+ const rooms=setupRooms(h,[origin]);close=()=>rooms.close()
+ await new Promise<void>(resolve=>h.listen(0,'127.0.0.1',resolve))
+ const port=(h.address() as {port:number}).port
+ return async (allowed=true)=>{
+  const s=io('http://127.0.0.1:'+port,{transports:['websocket'],reconnection:false,forceNew:true,extraHeaders:{Origin:allowed?origin:'https://other.invalid'}})
+  sockets.push(s)
+  await new Promise<void>((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject)})
+  return s
+ }
+}
+function call<T>(s:Socket,event:string,body:unknown):Promise<Reply<T>>{
+ return new Promise((resolve,reject)=>s.timeout(2000).emit(event,body,(err:Error|null,data:Reply<T>)=>err?reject(err):resolve(data)))
+}
+function value<T>(r:Reply<T>):T{if(!r.ok)throw Error(r.error);return r.data}
+it('enforces capacity, starting authority, valid origins and ready state',async()=>{
+ const connect=await harness(),a=await connect(), b=await connect()
+ const r=value(await call<Admission>(a,'create',{nickname:'Host'})).room
+ expect(r.code).toMatch(/^[A-F0-9]{10}$/)
+ expect((await call(b,'join',{code:r.code,nickname:''})).ok).toBe(false)
+ const bRoom=value(await call<Admission>(b,'join',{code:r.code,nickname:'Two'})).room
+ const c=await connect(),d=await connect(),e=await connect()
+ value(await call(c,'join',{code:r.code,nickname:'Three'}))
+ expect(value(await call<Admission>(d,'join',{code:r.code,nickname:'Four'})).room.players).toHaveLength(4)
+ expect((await call(e,'join',{code:r.code,nickname:'Five'})).ok).toBe(false)
+ expect((await call(b,'start',null)).ok).toBe(false)
+ expect((await call(a,'start',null)).ok).toBe(false)
+ expect(bRoom.host).toBe(r.host)
+ await expect(connect(false)).rejects.toThrow()
+})
+it('does not share membership across rooms and rejects non-input state fields',async()=>{
+ const connect=await harness(),a=await connect(),b=await connect()
+ const aa=value(await call<Admission>(a,'create',{nickname:'One'}))
+ const bb=value(await call<Admission>(b,'create',{nickname:'Two'}))
+ expect(bb.room.players.map(x=>x.nickname)).toEqual(['Two'])
+ expect(aa.room.code).not.toBe(bb.room.code)
+ expect((await call(b,'resume',{code:aa.room.code,token:bb.token})).ok).toBe(false)
+ value(await call(a,'ready',true));value(await call(a,'start',null))
+ const snapshot=new Promise<Snapshot>(resolve=>a.once('snapshot',resolve))
+ a.emit('input',{...idle(1),credits:999})
+ const state=await snapshot
+ expect(state.players).toHaveLength(1)
+ expect(state.players[0]?.seq).toBe(0)
+})
