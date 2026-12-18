@@ -63,7 +63,11 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   if(!saved||reconnectAttempt)return
   reconnectAttempt=true
   try{
-   const result=await ack<Admission>('resume',saved)
+  let result=await ack<Admission>('resume',saved)
+   // A refresh can overlap the old transport's disconnect for a moment.
+   for(let tries=0;!result.ok&&result.error==='This seat is already connected.'&&socket?.connected&&tries<3;tries++){
+    await new Promise(resolve=>setTimeout(resolve,150));result=await ack<Admission>('resume',saved)
+   }
    if(result.ok)accept(result.data)
    else {message.textContent=result.error;if(result.error.includes('expired'))clearRoom()}
   }finally{reconnectAttempt=false}

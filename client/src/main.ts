@@ -3,7 +3,7 @@ import { facility, spawn, landmarks, type MovementInput } from '../../shared/src
 import { createPlayer } from '../../shared/src/physics'
 import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
-import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation } from '../../shared/src/protocol'
+import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation,type Teammate } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
@@ -185,6 +185,16 @@ async function init() {
  function resetNetworkInput(epoch?:string){
   inputEpoch=epoch;seq=0;holding=[];actionId=0;pendingActions=[];newActions=[]
  }
+ const teamList=document.querySelector<HTMLUListElement>('#team-status')!
+ let teamText=''
+ function showTeam(team:Teammate[],myId:string){
+  const lines=team.filter(p=>p.id!==myId).map(p=>p.nickname+' · '+(!p.connected?'Offline':p.eliminated?'Out':p.downed?'Downed · revive '+p.revive+'%':'HP '+p.health+' · ARMOR '+p.armor))
+  const next=JSON.stringify(lines)
+  if(next!==teamText){
+   teamText=next;teamList.hidden=!lines.length
+   teamList.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
+  }
+ }
  const peers=new Map<string,{mesh:T.Mesh;target:T.Vector3}>()
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
  const meshMat=new T.MeshStandardMaterial({color:0xdb9b59,emissive:0x40230c,roughness:.65})
@@ -199,7 +209,7 @@ async function init() {
  online.onSnapshot(v=>{
   if(online.resetSequence()||inputEpoch!==v.you.inputEpoch)resetNetworkInput(v.you.inputEpoch)
   pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
-  applyGear(v.you.gear)
+  applyGear(v.you.gear);showTeam(v.team,v.you.id)
   showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
@@ -241,7 +251,7 @@ async function init() {
   yaw=0;pitch=0;eye=.65;range=makeRange()
   gear=defaultGear();lastHealth=gear.health;ammoEffect=0;recoil=0;flash=0
   for(const p of peers.values())s.remove(p.mesh)
-  peers.clear();viewport.dataset.peers='{}'
+  peers.clear();viewport.dataset.peers='{}';showTeam([],'')
   showTargets(next.mode==='menu'||next.mode==='training'?range:[])
   showWave();showOperation(undefined,'')
   resultTitle.textContent='';resultDetails.textContent=''

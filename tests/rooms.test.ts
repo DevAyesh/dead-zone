@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import { io,type Socket } from 'socket.io-client'
 import { setupRooms } from '../server/src/rooms'
-import { idle,type Admission,type Reply,type Snapshot } from '../shared/src/protocol'
+import { idle,type Admission,type Reply,type Room,type Snapshot } from '../shared/src/protocol'
 let close: (()=>Promise<unknown>)|undefined
 const sockets:Socket[]=[]
 afterEach(async()=>{
@@ -10,10 +10,10 @@ afterEach(async()=>{
  await close?.()
  close=undefined
 })
-async function harness(){
+async function harness(clock=Date.now){
  const h=createServer()
  const origin='http://localhost:5173'
- const rooms=setupRooms(h,[origin]);close=()=>rooms.close()
+ const rooms=setupRooms(h,[origin],clock);close=()=>rooms.close()
  await new Promise<void>(resolve=>h.listen(0,'127.0.0.1',resolve))
  const port=(h.address() as {port:number}).port
  return async (allowed=true)=>{
@@ -182,3 +182,35 @@ it('handles a retried reload with intervening ordinary inputs and rejects a stal
  expect(received.you.gear.active).toBe('rifle')
  expect(received.you.gear.reserve.pistol).toBe(48)
 },12000)
+
+it('migrates the host on disconnect, rejects duplicate live connections, and restores the original seat',async()=>{
+ const {members,adm,connect}=await startPlayers(2)
+ const [host,guest]=members
+ const duplicate=await connect()
+ const args={code:adm[0].room.code,token:adm[0].token}
+ const rejected=await call<Admission>(duplicate,'resume',args)
+ expect(rejected).toMatchObject({ok:false,error:'This seat is already connected.'})
+ const migration=new Promise<Room>(resolve=>guest.once('room',resolve))
+ host.disconnect()
+ expect((await migration).host).toBe(adm[1].id)
+ const restored=value(await call<Admission>(duplicate,'resume',args))
+ expect(restored.id).toBe(adm[0].id)
+ expect(restored.room.host).toBe(adm[1].id)
+ expect((await call(duplicate,'lobby',null)).ok).toBe(false)
+ expect((await call(guest,'lobby',null)).ok).toBe(true)
+},12000)
+it('expires a disconnected seat after 60 seconds and removes it from the public roster',async()=>{
+ let now=Date.now()
+ const connect=await harness(()=>now),host=await connect(),guest=await connect()
+ const h=value(await call<Admission>(host,'create',{nickname:'Host'}))
+ const a=value(await call<Admission>(guest,'join',{code:h.room.code,nickname:'Guest'}))
+ const offline=new Promise<Room>(resolve=>host.once('room',resolve))
+ guest.disconnect()
+ expect((await offline).players.find(p=>p.id===a.id)?.connected).toBe(false)
+ const removed=new Promise<Room>(resolve=>host.once('room',resolve))
+ now+=60001
+ expect((await removed).players).toHaveLength(1)
+ const retry=await connect()
+ expect((await call(retry,'resume',{code:h.room.code,token:a.token})).ok).toBe(false)
+},10000)
+

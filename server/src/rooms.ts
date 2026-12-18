@@ -8,17 +8,17 @@ import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema
 import { defaultGear, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
-type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean}
-type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation}
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt?:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean}
+type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation}
 const FAILURE=(error:string):Reply<never>=>({ok:false,error})
-const authority = new Map<string,{until:number;count:number}>()
 const urlOrigin=(origin:string)=>{try{return new URL(origin).origin}catch{return ''}}
-export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[]) {
+export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[], clock=Date.now) {
+ const authority=new Map<string,{until:number;count:number}>()
  const accepted=new Set(origins.map(urlOrigin).filter(Boolean))
  const io=new Server(http,{transports:['websocket'],maxHttpBufferSize:8192,allowRequest:(req,cb)=>{
   const origin=req.headers.origin
   if(!origin||!accepted.has(origin)){cb('Origin not permitted',false);return}
-  const addr=req.socket.remoteAddress??'local',now=Date.now()
+  const addr=req.socket.remoteAddress??'local',now=clock()
   const prev=authority.get(addr)
   const e=prev&&prev.until>now?prev:{until:now+10000,count:0}
   if(authority.size>2048&&!prev){cb('Too many sessions',false);return}
@@ -32,26 +32,31 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  const resetInput=(p:Member)=>{p.input=idle();p.seq=0;p.lastInput=0;p.inputEpoch=issueEpoch();p.actions=createActionBuffer();p.interactPressed=false}
  const connectedCount=()=>io.engine.clientsCount
  const admit=async(s:Socket,r:State,nickname:string,actor:Actor)=>{
-  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0,gear:defaultGear(),inputEpoch:issueEpoch(),actions:createActionBuffer(),interactPressed:false}
+  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,gear:defaultGear(),inputEpoch:issueEpoch(),actions:createActionBuffer(),interactPressed:false}
   r.members.set(p.id,p);if(!r.host)r.host=p.id
   affiliation.set(s.id,{room:r,member:p})
   await s.join(r.code)
   if(!s.connected){detach(s.id);return FAILURE('Session disconnected. Try again.')}
   emit(r);return admission(r,p)
  }
+ function electConnectedHost(r:State){
+  if(r.members.get(r.host)?.connected)return
+  const current=[...r.members.values()].find(p=>p.connected)??r.members.get(r.host)??r.members.values().next().value
+  if(current)r.host=current.id
+ }
  function detach(socket:string){
   const f=affiliation.get(socket);if(!f)return
   affiliation.delete(socket)
   const {room:r,member:m}=f
-  m.connected=false;m.offlineAt=Date.now();m.lastInput=0;m.ready=false
-  if(![...r.members.values()].some(p=>p.connected))r.emptyAt=Date.now()
+  m.connected=false;m.offlineAt=clock();m.lastInput=0;m.ready=false
+  electConnectedHost(r)
   emit(r)
  }
  io.on('connection',s=>{
   if(connectedCount()>128){s.disconnect();return}
-  let pending=false, windowAt=Date.now(), events=0, inputWindow=Date.now(), inputs=0, floods=0
+  let pending=false, windowAt=clock(), events=0, inputWindow=clock(), inputs=0, floods=0
   const limited=()=>{
-   const now=Date.now()
+   const now=clock()
    if(now-windowAt>5000){windowAt=now;events=0}
    return ++events<=24
   }
@@ -73,7 +78,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(!s.connected||rooms.size>=64){actor.dispose();return FAILURE('Room capacity reached or connection lost.')}
     let code:string
     do{code=randomBytes(5).toString('hex').toUpperCase()}while(rooms.has(code))
-    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,emptyAt:0,targets:makeRange(),mode:'training',survival:createSurvival(),operation:createOperation()}
+    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,targets:makeRange(),mode:'training',survival:createSurvival(),operation:createOperation()}
     rooms.set(code,r);return await admit(s,r,nickname,actor)
    }finally{pending=false}
   })
@@ -92,10 +97,12 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
   handler('resume',z.object({code:codeSchema,token:z.string().regex(/^[a-f0-9]{48}$/)}).strict(),async({code,token})=>{
    if(pending||affiliation.has(s.id))return FAILURE('Already in a room.')
    const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>x.token===token)
-   if(!r||!p||p.connected||Date.now()-p.offlineAt>60000)return FAILURE('Your previous session has expired.')
-   p.connected=true;p.socketId=s.id;resetInput(p);r.emptyAt=0
+   if(!r||!p||p.offlineAt!==undefined&&clock()-p.offlineAt>=60000)return FAILURE('Your previous session has expired.')
+   if(p.connected)return FAILURE('This seat is already connected.')
+   p.connected=true;p.socketId=s.id;p.offlineAt=undefined;resetInput(p)
    affiliation.set(s.id,{room:r,member:p});await s.join(r.code)
-   emit(r);return admission(r,p)
+   if(!s.connected){detach(s.id);return FAILURE('Session disconnected. Try again.')}
+   electConnectedHost(r);emit(r);return admission(r,p)
   })
   handler('ready',z.boolean(),ready=>{
    const f=affiliation.get(s.id)
@@ -140,7 +147,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     affiliation.delete(s.id);r.members.delete(p.id)
     delete r.operation.players[p.id];p.actor.dispose()
     if(r.members.size){
-     if(r.host===p.id)r.host=([...r.members.values()].find(m=>m.connected)??r.members.values().next().value!).id
+     electConnectedHost(r)
      emit(r)
     }else rooms.delete(r.code)
     await s.leave(r.code)
@@ -151,7 +158,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
   s.on('input',(raw:unknown)=>{
    const f=affiliation.get(s.id)
    if(!f||f.room.phase!=='playing')return
-   const now=Date.now()
+   const now=clock()
    if(now-inputWindow>1000){inputWindow=now;inputs=0;floods=0}
    if(++inputs>75){if(++floods>50)s.disconnect();return}
    const v=inputPacketSchema.safeParse(raw)
@@ -163,16 +170,20 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
   s.on('disconnect',()=>detach(s.id))
  })
  const timer=setInterval(()=>{
-  const now=Date.now()
+  const now=clock()
   for(const [id,e] of authority)if(e.until<now)authority.delete(id)
   for(const r of rooms.values()){
-   for(const p of r.members.values())if(!p.connected&&p.offlineAt&&now-p.offlineAt>60000){p.actor.dispose();r.members.delete(p.id)}
+   let expired=false
+   for(const p of r.members.values())if(!p.connected&&p.offlineAt!==undefined&&now-p.offlineAt>=60000){
+    p.actor.dispose();r.members.delete(p.id);delete r.operation.players[p.id];expired=true
+   }
    if(!r.members.size){rooms.delete(r.code);continue}
-   if(!r.members.has(r.host)){r.host=r.members.keys().next().value!;emit(r)}
+   if(expired){electConnectedHost(r);emit(r)}
    if(r.phase!=='playing')continue
    const targets=r.mode==='survival'?r.survival.enemies:r.targets
    if(r.mode==='training')advanceRange(targets)
    for(const p of r.members.values()){
+    if(!p.connected)continue
     const held=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
     const action=p.connected?p.actions.take():undefined
     const i={...held,jump:false,reload:action?.kind==='reload',equip:action?.kind==='equip'?action.item:undefined}
@@ -195,6 +206,11 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     )}
     const world:Omit<Snapshot,'you'>={
      frame:r.frame,
+     team:[...r.members.values()].map(p=>{
+      const seat=operation?.seats[p.id]
+      return {id:p.id,nickname:p.nickname,connected:p.connected,health:p.gear.health,armor:p.gear.shield,
+       downed:p.gear.health===0&&!seat?.dead,revive:seat?.down??0,eliminated:seat?.dead??false}
+     }),
      targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
      wave:r.mode==='survival'?waveView(r.survival):undefined,operation,
      players:connected.map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),

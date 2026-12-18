@@ -34,7 +34,8 @@ export type PhysicsState = {x:number;y:number;z:number;vy:number;grounded:boolea
 export type PlayerSummary = {id:string;nickname:string;connected:boolean;ready:boolean}
 export type Room = {code:string;phase:'lobby'|'playing';host:string;difficulty:Difficulty;mode:Mode;players:PlayerSummary[]}
 export type PublicOperation = Omit<OperationView,'seats'> & { seats: Record<string,{down:number;dead:boolean}> }
-export type Snapshot = {frame:number; targets:Target[];wave?:WaveView;operation?:PublicOperation; you:{id:string;gear:Gear;credits:number;inputEpoch:string;actionAck:number}; players:Array<{id:string;state:PhysicsState;yaw:number;seq:number}>}
+export type Teammate = Pick<PlayerSummary,'id'|'nickname'|'connected'> & {health:number;armor:number;downed:boolean;revive:number;eliminated:boolean}
+export type Snapshot = {frame:number; team:Teammate[]; targets:Target[];wave?:WaveView;operation?:PublicOperation; you:{id:string;gear:Gear;credits:number;inputEpoch:string;actionAck:number}; players:Array<{id:string;state:PhysicsState;yaw:number;seq:number}>}
 export type Admission = {id:string;token:string;room:Room}
 export type Reply<T=undefined> = {ok:true;data:T}|{ok:false;error:string}
 export const idle = (seq=0,yaw=0):Controls=>({strafe:0,forward:0,sprint:false,crouch:false,jump:false,yaw,seq,pitch:0,fire:false,reload:false,interact:false})
