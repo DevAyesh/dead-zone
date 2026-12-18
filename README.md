@@ -52,3 +52,5 @@ finished match to the lobby.
 9. Local, Funnel, Vercel and VPS deployment guides.
 
 No public endpoint is published. A cloud browser test does not validate a player's Tailscale or VPS setup.
+
+Original art, licensing and generation: [assets](docs/ASSETS.md).
