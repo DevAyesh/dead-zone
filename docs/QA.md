@@ -19,3 +19,11 @@ Not yet verified: real multiplayer, mobile controls, Windows runtime, physical G
 - Socket integration tests covered the four-seat cap, host-only start, readiness, room segregation, origin allowlist, and rejection of an input event with an unexpected state field.
 - Solo training and pause still passed. Vite's local proxy emitted socket-close warnings during browser teardown; reconnect passed.
 - No owner-machine or cross-network Tailscale test, performance benchmark, combat, or deployment was performed.
+
+## M3 — arcade combat foundation
+
+- TypeScript, Vite production build, 11 Vitest tests and four Chromium tests passed.
+- Browser QA covered selecting gear, firing, ammo and reloading, plus the solo and two-/four-browser regression checks.
+- In two real WebSocket clients, the server resolved a practice target hit once and both received the same remaining target health.
+- Original placeholder view models and generated cues use no external art/audio. They are not final animations or production assets.
+- Practice targets respawn. Enemy attacks, downed/revival, combat difficulty, match end, pickups and extraction remain pending. No real-world weapon data is used.

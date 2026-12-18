@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { codeSchema,nicknameSchema,difficultySchema,controlsSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
+import { defaultGear, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
-type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number}
-type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number}
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number;gear:Gear}
+type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number;targets:Target[]}
 const FAILURE=(error:string):Reply<never>=>({ok:false,error})
 const authority = new Map<string,{until:number;count:number}>()
 const urlOrigin=(origin:string)=>{try{return new URL(origin).origin}catch{return ''}}
@@ -26,7 +27,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  const admission=(r:State,p:Member):Reply<Admission>=>({ok:true,data:{id:p.id,token:p.token,room:view(r)}})
  const connectedCount=()=>io.engine.clientsCount
  const admit=async(s:Socket,r:State,nickname:string,actor:Actor)=>{
-  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0}
+  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0,gear:defaultGear()}
   r.members.set(p.id,p);if(!r.host)r.host=p.id
   affiliation.set(s.id,{room:r,member:p})
   await s.join(r.code)
@@ -67,7 +68,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(!s.connected||rooms.size>=64){actor.dispose();return FAILURE('Room capacity reached or connection lost.')}
     let code:string
     do{code=randomBytes(5).toString('hex').toUpperCase()}while(rooms.has(code))
-    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,emptyAt:0}
+    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,emptyAt:0,targets:makeRange()}
     rooms.set(code,r);return await admit(s,r,nickname,actor)
    }finally{pending=false}
   })
@@ -128,13 +129,16 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    if(!r.members.size){rooms.delete(r.code);continue}
    if(!r.members.has(r.host)){r.host=r.members.keys().next().value!;emit(r)}
    if(r.phase!=='playing')continue
+   advanceRange(r.targets)
    for(const p of r.members.values()){
     const i=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
-    p.actor.tick(i,SIM_STEP);p.seq=p.input.seq
+    if(p.gear.health>0)p.actor.tick(i,SIM_STEP)
+    stepGear(p.gear,i,p.actor.position(),r.targets);p.seq=p.input.seq
    }
    if(++r.frame%2===0){
-    const data:Snapshot={frame:r.frame,players:[...r.members.values()].filter(x=>x.connected).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq}))}
+    const data:Snapshot={frame:r.frame,targets:r.targets,players:[...r.members.values()].filter(x=>x.connected).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq}))}
     io.to(r.code).volatile.emit('snapshot',data)
+    for(const p of r.members.values())if(p.connected)io.to(p.socketId).volatile.emit('gear',p.gear)
    }
   }
  },1000*SIM_STEP)
