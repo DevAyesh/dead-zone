@@ -15,10 +15,12 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start')
  let socket:Socket|undefined, room:Room|undefined, id:string|undefined, reset=false, handle:(v:Snapshot)=>void=()=>{}
  let gearHandle:(g:Gear)=>void=()=>{}
+ let canReturn=false
  let reconnectAttempt=false, timer:ReturnType<typeof setInterval>|undefined
  const draw=()=>{
   roomView.hidden=!room
   if(!room){info.textContent='';onRoomChanged();return}
+  el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode==='survival'&&!canReturn)
   const mine=room.players.find(p=>p.id===id), host=room.host===id
   el('room-title').textContent='Room '+room.code
   el('room-title').dataset.code=room.code
@@ -73,9 +75,13 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   })
   socket.on('disconnect',()=>{if(timer)clearInterval(timer);info.textContent='Reconnecting…';message.textContent='Connection lost. Trying to reconnect.';draw()})
   socket.on('connect_error',()=>{message.textContent='Can’t reach the game server. Check its URL and that it allows this site.'})
-  socket.on('room',(v:Room)=>{if(room&&v.code===room.code){room=v;draw()}})
+  socket.on('room',(v:Room)=>{if(room&&v.code===room.code){if(v.phase!==room.phase){reset=true;canReturn=false}room=v;draw()}})
   socket.on('gear',(g:Gear)=>{if(room?.phase==='playing')gearHandle(g)})
-  socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id)handle(v)})
+  socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id){
+   const c=Boolean(v.operation&&['lost','extracted'].includes(v.operation.phase))
+   if(c!==canReturn){canReturn=c;draw()}
+   handle(v)
+  }})
   socket.connect();return socket
  }
  async function ensure(){
@@ -112,6 +118,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  }
  difficulty.onchange=async()=>{const r=await ack('difficulty',difficulty.value);if(!r.ok)message.textContent=r.error}
  mode.onchange=async()=>{const r=await ack('mode',mode.value);if(!r.ok)message.textContent=r.error}
+ el('room-return').onclick=async()=>{const r=await ack('lobby',null);if(!r.ok)message.textContent=r.error}
  start.onclick=async()=>{const r=await ack('start',null);if(!r.ok)message.textContent=r.error}
  if(safeStore.read())connection()
  return {enter:i=>{if(socket?.connected)socket.volatile.emit('input',i)},isLive:()=>room?.phase==='playing',isConnected:()=>Boolean(socket?.connected),isSeated:()=>Boolean(room),

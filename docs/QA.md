@@ -36,4 +36,21 @@ Not yet verified: real multiplayer, mobile controls, Windows runtime, physical G
 - The simulation tests cover detours around the warehouse barrier, party-scaled
   spawning, contact damage, and the Warden on wave five.
 - No visual production, physical-machine performance, or public hosting is implied.
-- Final M4 checks: TypeScript, production build, 15 Vitest tests and five Chromium tests passed. The live solo-browser check observed the first infected wave after the countdown.
+
+## M4 — final rerun
+
+The two-socket first-wave test went from an empty target array to a populated,
+synchronized wave. TypeScript, Vite build, 15 Vitest tests and five Chromium
+checks passed at the M4 revision, including the solo first-wave smoke test.
+
+## M5 — cooperate and extract
+
+- Three test-first operation cases failed against the no-behavior version,
+  then passed: proximity-limited revive, full-team extraction after the Warden,
+  and one credit purchase for one interaction.
+- TypeScript, production build, 19 Vitest tests and all five Chromium cases
+  passed on cloud Linux. The room integration test verified host-only reset
+  and readiness for the same seats after the reset.
+- These are operation, socket and browser-smoke results, not a recorded
+  human four-player playthrough to extraction. External networking, Docker,
+  Windows, art polish and hardware FPS targets are not verified.
