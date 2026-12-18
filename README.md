@@ -1,6 +1,6 @@
 # Project Deadzone
 
-An original browser-based cooperative survival game. **Playable slice: solo/private training range and survival waves. Extraction is not implemented yet.**
+An original browser-based cooperative survival game. **Playable slice: solo/private training and a five-wave survival prototype with extraction.**
 
 ```bash
 npm ci
@@ -28,6 +28,16 @@ Vite forwards local WebSocket connections to port 4100. For an independently
 hosted client, set `VITE_SERVER_URL` before building and set `ALLOWED_ORIGINS`
 on the server to the exact frontend origin. The staged public pilot is
 documented in [Networking](docs/NETWORKING.md); no public endpoint was opened.
+
+## Survival controls
+
+Choose a difficulty and start **Solo survival**, or let the room host choose
+**Survival**. Defend the relay through five waves. Walk over glowing supply
+crates to collect them; use **E** at the amber supply ring to spend earned
+credits on armor and reserve ammo. Hold **E** near a downed teammate to revive
+them before they bleed out. After the Warden is down, bring all surviving
+players into the green ring and hold it to extract. The host can return a
+finished match to the lobby.
 
 ## Milestones
 

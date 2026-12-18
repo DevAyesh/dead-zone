@@ -87,3 +87,15 @@ it('advances the same server survival wave for both connected clients',async()=>
  const [aIds,bIds]=await states
  expect(aIds?.length).toBeGreaterThan(1);expect(aIds).toEqual(bIds)
 },12000)
+it('allows the room host to reset training and the same seats to ready again',async()=>{
+ const connect=await harness(),host=await connect(),guest=await connect()
+ const ad=value(await call<Admission>(host,'create',{nickname:'Host'}))
+ value(await call(guest,'join',{nickname:'Guest',code:ad.room.code}))
+ value(await call(host,'ready',true));value(await call(guest,'ready',true));value(await call(host,'start',null))
+ expect((await call(guest,'lobby',null)).ok).toBe(false)
+ const lobby=new Promise<{players:Array<{ready:boolean}>}>(resolve=>guest.once('room',resolve))
+ value(await call(host,'lobby',null))
+ expect((await lobby).players.map(p=>p.ready)).toEqual([false,false])
+ value(await call(host,'ready',true));value(await call(guest,'ready',true))
+ expect((await call(host,'start',null)).ok).toBe(true)
+})

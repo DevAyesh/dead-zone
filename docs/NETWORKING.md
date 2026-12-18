@@ -28,9 +28,9 @@ remain necessary.
    successfully resumes. Verify no room code or session details were logged.
 4. Stop the test exposure when done. Keep this result separate from cloud QA.
 
-Multiplayer covers lobby, movement and arena target hits. The server owns ammo, firing cadence, target damage, armor and health; friendly fire is not enabled. Downed teammates, world pickups and extraction are later work.
+Multiplayer covers lobby, movement and arena target hits. The server owns ammo, firing cadence, target damage, armor and health; friendly fire is not enabled. The server also owns revived health, pickups, credits, relay integrity and extraction progress.
 
 Survival mode advances server-owned creature movement, contact damage and wave
 state. The client receives visible creature and wave state, not navigation routes.
 Difficulty affects enemy health, speed and contact damage. The final Warden wave
-ends the current prototype's encounter; extraction is not in this revision.
+opens extraction. A team can still lose the relay or be wiped out. The host can reset a finished operation without losing the room's seats.

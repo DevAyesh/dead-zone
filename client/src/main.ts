@@ -2,7 +2,8 @@ import * as T from 'three'
 import { facility, spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
 import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
-import { SIM_STEP, type Controls } from '../../shared/src/protocol'
+import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView} from '../../shared/src/operation'
+import { SIM_STEP, type Controls,type Difficulty } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
 import { bindOnline } from './online'
 import './style.css'
@@ -34,7 +35,38 @@ async function init() {
  resize();addEventListener('resize',resize)
  let held=false,equip:Item|undefined,audio:AudioContext|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  const range=makeRange(), waveStatus=document.querySelector<HTMLElement>('#wave-status')!
- let soloWave:SurvivalState|undefined
+ let soloWave:SurvivalState|undefined, localOperation=createOperation(), shownOperation:OperationView|undefined, difficulty:Difficulty='standard'
+ const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
+ const results=document.querySelector<HTMLElement>('#results')!,resultTitle=document.querySelector<HTMLElement>('#result-title')!,resultDetails=document.querySelector<HTMLElement>('#result-details')!
+ const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
+ let reported=''
+ resultButton.onclick=()=>{results.hidden=true;play.focus()}
+ const markers=new T.Group();s.add(markers);markers.visible=false
+ for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[{x:0,z:1,radius:2},0xfb8450]] as const){
+  const m=new T.Mesh(new T.RingGeometry(zone.radius-.09,zone.radius,32),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}))
+  m.position.set(zone.x,.025,zone.z);m.rotation.x=-Math.PI/2;markers.add(m)
+ }
+ const pickups=new Map<string,T.Mesh>()
+ const pickupGeometry=new T.BoxGeometry(.33,.34,.33),pickupMat=new T.MeshStandardMaterial({color:0x82ceae,emissive:0x153829})
+ function showOperation(op:OperationView|undefined,myId:string){
+  shownOperation=op;markers.visible=!!op
+  const open=new Set<string>()
+  for(const data of op?.pickups??[]){
+   open.add(data.id)
+   if(!pickups.has(data.id)){const mesh=new T.Mesh(pickupGeometry,pickupMat);mesh.position.set(data.x,.18,data.z);s.add(mesh);pickups.set(data.id,mesh)}
+  }
+  for(const [id,m] of pickups)if(!open.has(id)){s.remove(m);pickups.delete(id)}
+  if(!op||op.phase==='defend'){reported='';results.hidden=true}
+  if(op&&['lost','extracted'].includes(op.phase)&&reported!==op.phase){
+   reported=op.phase;pause()
+   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
+   resultTitle.textContent=op.phase==='extracted'?'Extraction complete':'Operation lost'
+   resultDetails.textContent='Relay integrity: '+op.relay+'%. '+(inMatch?'The host can return everyone to the lobby.':'You can start a new solo run.')
+   results.hidden=false;resultButton.focus()
+  }
+  const me=op?.seats[myId], prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
+  operationStatus.textContent=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+(me?.credits??0)+' CREDITS · HOLD E TO REVIVE / E AT AMBER SUPPLY RING')
+ }
  const soloButton=document.querySelector<HTMLButtonElement>('#solo-survival')!
  const gearStatus=document.querySelector<HTMLElement>('#gear-status')!
  const targetMeshes=new Map<string,T.Group>()
@@ -113,6 +145,7 @@ async function init() {
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
  const meshMat=new T.MeshStandardMaterial({color:0xdb9b59,emissive:0x40230c,roughness:.65})
  const online=bindOnline(()=>{
+  if(inMatch&&online.room()?.phase==='lobby'){inMatch=false;showOperation(undefined,'');pause();for(const p of peers.values())s.remove(p.mesh);peers.clear()}
   if(!active) {
    play.disabled=online.isSeated()&&!online.isLive();soloButton.disabled=online.isSeated()
    play.textContent=online.isLive()?'Enter match':online.isSeated()?'Waiting for host':'Enter training yard'
@@ -120,7 +153,7 @@ async function init() {
  })
  online.onSnapshot(v=>{
   if(online.resetSequence()){seq=0;holding=[]}
-  showTargets(v.targets);showWave(v.wave)
+  showTargets(v.targets);showWave(v.wave);showOperation(v.operation,online.id()??'')
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
@@ -150,7 +183,9 @@ async function init() {
  })
  soloButton.addEventListener('click',()=>{
   if(online.isSeated())return
-  soloWave=createSurvival();gear=defaultGear();ammoEffect=0
+  const d=document.querySelector<HTMLSelectElement>('#solo-difficulty')!.value
+  difficulty=d==='recruit'||d==='veteran'?d:'standard'
+  soloWave=createSurvival();localOperation=createOperation();gear=defaultGear();ammoEffect=0
   player.restore({...spawn,vy:0,grounded:false,jumpWasDown:false})
   play.click()
  })
@@ -172,18 +207,22 @@ async function init() {
    const input:MovementInput={strafe:Number(pressed('KeyD'))-Number(pressed('KeyA')),forward:Number(pressed('KeyW','ArrowUp'))-Number(pressed('KeyS','ArrowDown')),sprint:pressed('ShiftLeft','ShiftRight'),crouch:pressed('KeyC','ControlLeft'),jump:pressed('Space'),yaw}
    const step=SIM_STEP
    while(acc>=step){
-    const combat={fire:held,reload:pressed('KeyR'),equip,pitch};equip=undefined
+    const combat={fire:held,reload:pressed('KeyR'),interact:pressed('KeyE'),equip,pitch};equip=undefined
     if(!inMatch){
-     if(gear.health>0)player.tick(input,step)
+     if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(input,step)
      const targets=soloWave?.enemies??range
      if(!soloWave)advanceRange(range)
-     stepGear(gear,{...input,...combat},player.position(),targets)
-     if(soloWave)tickSurvival(soloWave,[{id:'solo',...player.position(),gear}],'standard')
+     if(!['lost','extracted'].includes(shownOperation?.phase??''))stepGear(gear,{...input,...combat},player.position(),targets)
+     if(soloWave){
+      const party=[{id:'solo',...player.position(),gear,interact:combat.interact}]
+      if(localOperation.phase!=='lost'&&localOperation.phase!=='extracted'){tickSurvival(soloWave,party,difficulty);tickOperation(localOperation,soloWave,party)}
+      showOperation(operationView(localOperation),'solo')
+     }
      applyGear(gear);showTargets(soloWave?.enemies??targets);showWave(soloWave&&waveView(soloWave))
     }else if(online.isConnected()){
      if(online.resetSequence()){seq=0;holding=[]}
      const frame:Controls={...input,...combat,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),seq:++seq}
-     if(gear.health>0)player.tick(frame,step);holding.push(frame);holding=holding.slice(-16);online.enter(frame)
+     if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(frame,step);holding.push(frame);holding=holding.slice(-16);online.enter(frame)
     }
     acc-=step
    }
