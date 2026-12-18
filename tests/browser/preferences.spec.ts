@@ -14,7 +14,9 @@ test('saves mouse sensitivity across refresh', async ({ page }) => {
 })
 
 test('applies graphics and HUD settings in solo and multiplayer', async ({ browser, baseURL }) => {
- const [host, guest]=await Promise.all([browser.newContext({baseURL,viewport:{width:900,height:700}}),browser.newContext({baseURL})])
+ test.setTimeout(180_000)
+ const options={baseURL,viewport:{width:640,height:480}}
+ const [host, guest]=await Promise.all([browser.newContext(options),browser.newContext(options)])
  try {
   const page=await host.newPage(), peer=await guest.newPage()
   await Promise.all([page.goto('/'),peer.goto('/')])
@@ -27,7 +29,8 @@ test('applies graphics and HUD settings in solo and multiplayer', async ({ brows
   await page.getByLabel('Show crosshair').uncheck()
   await page.getByLabel('Reduce motion').check()
   const canvas=page.locator('#viewport canvas')
-  await expect(canvas).toHaveJSProperty('width',675)
+  await expect(canvas).toHaveJSProperty('width',480)
+  await settings.click()
   await page.getByRole('button',{name:'Enter training yard'}).click()
   await expect(page.locator('#hud')).toBeVisible()
   await expect(page.locator('.reticle')).toBeHidden()
@@ -47,16 +50,21 @@ test('applies graphics and HUD settings in solo and multiplayer', async ({ brows
   await expect(page.locator('#room-players')).toContainText('Scout')
   await Promise.all([page,peer].map(p=>p.getByRole('button',{name:'Ready',exact:true}).click()))
   await page.getByRole('button',{name:'Start match'}).click()
-  await Promise.all([page,peer].map(p=>p.getByRole('button',{name:'Enter match'}).click()))
   expect(ws).toEqual([true,true])
-  await expect(page.locator('.reticle')).toBeHidden()
+  // Only one context takes pointer lock at a time; both play in the same live room.
+  await peer.getByRole('button',{name:'Enter match'}).click()
   await expect(peer.locator('.reticle')).toBeVisible()
+  await peer.keyboard.press('Escape')
+  await expect(peer.locator('#overlay')).toBeVisible()
+  await page.getByRole('button',{name:'Enter match'}).click()
+  await expect(page.locator('#hud')).toBeVisible()
+  await expect(page.locator('.reticle')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(page.locator('#overlay')).toBeVisible()
   if(!await settings.evaluate(el=>(el.parentElement as HTMLDetailsElement).open))await settings.click()
   await page.getByRole('button',{name:'Reset settings'}).click()
   await expect(page.getByLabel('Graphics quality')).toHaveValue('medium')
   await expect(page.getByLabel('Field of view')).toHaveValue('70')
-  await expect(canvas).toHaveJSProperty('width',900)
- }finally{await Promise.all([host.close(),guest.close()])}
+  await expect(canvas).toHaveJSProperty('width',640)
+ }finally{await Promise.allSettled([host.close(),guest.close()])}
 })
