@@ -20,3 +20,6 @@
 .game-settings small{display:block;font-size:.73rem;color:#dddfd5}
 .game-settings small:empty{display:none}
 .game-settings summary:focus-visible,.game-settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* Keep the stacked wordmark within the menu's content box, including its padding. */
+#overlay{container-type:inline-size}
+#overlay h1{font-size:min(6.5rem,19cqi)}
