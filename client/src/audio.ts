@@ -2,6 +2,14 @@ import { agents,isFire,isReload,type Gear } from '../../shared/src/combat'
 type Cue='wave'|'clear'|'extract'|'hurt'
 export function createAudio(){
  let audio:AudioContext|undefined, master:GainNode|undefined, noise:AudioBuffer|undefined
+ const voices=new Map<AudioScheduledSourceNode,()=>void>()
+ function track(source:AudioScheduledSourceNode,...nodes:AudioNode[]){
+  const dispose=()=>{source.disconnect();for(const node of nodes)node.disconnect();voices.delete(source)}
+  voices.set(source,dispose);source.onended=dispose
+ }
+ function reset(){
+  for(const [source,dispose] of voices){source.onended=null;source.stop();dispose()}
+ }
  async function unlock(){
   try{
    audio??=new AudioContext()
@@ -20,14 +28,14 @@ export function createAudio(){
   const osc=audio.createOscillator(),envelope=audio.createGain(),at=audio.currentTime+delay
   osc.type=type;osc.frequency.setValueAtTime(start,at);osc.frequency.exponentialRampToValueAtTime(end,at+duration)
   envelope.gain.setValueAtTime(.0001,at);envelope.gain.exponentialRampToValueAtTime(volume,at+.009);envelope.gain.exponentialRampToValueAtTime(.0001,at+duration)
-  osc.connect(envelope);envelope.connect(master);osc.start(at);osc.stop(at+duration+.02)
+  osc.connect(envelope);envelope.connect(master);track(osc,envelope);osc.start(at);osc.stop(at+duration+.02)
  }
  function grit(frequency:number,volume:number){
   if(!audio||!master||!noise||audio.state!=='running')return
   const sample=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain()
   filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=.55
   sample.buffer=noise;gain.gain.value=volume
-  sample.connect(filter);filter.connect(gain);gain.connect(master);sample.start()
+  sample.connect(filter);filter.connect(gain);gain.connect(master);track(sample,filter,gain);sample.start()
  }
  function gear(g:Gear){
   if(isFire(g)){const i=agents.indexOf(g.active)
@@ -42,6 +50,6 @@ export function createAudio(){
   const scores=c==='clear'?[392,494,588]:[440,554,659]
   scores.forEach((n,i)=>note(n,n*1.015,.17,.36,i*.085))
  }
- return {unlock,gear,cue,setVolume(v:number){if(master)master.gain.value=Math.max(0,Math.min(.75,v))}}
+ return {unlock,gear,cue,reset,setVolume(v:number){if(master)master.gain.value=Math.max(0,Math.min(.75,v))}}
 }
 

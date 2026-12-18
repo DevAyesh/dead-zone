@@ -11,13 +11,16 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  const roomView=el('room-view'), message=el('room-status'), list=el('room-players'), info=el('live-status')
  const nickname=el<HTMLInputElement>('nickname'), code=el<HTMLInputElement>('room-code'), difficulty=el<HTMLSelectElement>('difficulty')
  const mode=el<HTMLSelectElement>('room-mode')
- const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start')
+ const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start'), leave=el<HTMLButtonElement>('room-leave')
  let socket:Socket|undefined, room:Room|undefined, id:string|undefined, reset=false, handle:(v:Snapshot)=>void=()=>{}
- let canReturn=false,lastFrame=-1
+ let canReturn=false,lastFrame=-1,leaving=false
  let reconnectAttempt=false, timer:ReturnType<typeof setInterval>|undefined
  const draw=()=>{
   roomView.hidden=!room
-  if(!room){info.textContent='';onRoomChanged();return}
+  el('room-create').toggleAttribute('disabled',Boolean(room))
+  el('room-join').toggleAttribute('disabled',Boolean(room))
+  if(!room){info.textContent='';delete info.dataset.transport;onRoomChanged();return}
+  leave.disabled=leaving||!socket?.connected
   el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode==='survival'&&!canReturn)
   const mine=room.players.find(p=>p.id===id), host=room.host===id
   el('room-title').textContent='Room '+room.code
@@ -32,8 +35,6 @@ export function bindOnline(onRoomChanged:()=>void):Online {
    item.textContent=p.nickname+(p.id===room!.host?' · host':'')+(p.connected?(p.ready?' · ready':' · not ready'):' · offline')
    return item
   }))
-  el('room-create').toggleAttribute('disabled',Boolean(room))
-  el('room-join').toggleAttribute('disabled',Boolean(room))
   onRoomChanged()
  }
  function ack<T>(event:string,value:unknown):Promise<Reply<T>>{
@@ -49,6 +50,14 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   message.textContent=room.phase==='playing'?'Match connected.':'Room joined.'
   draw()
  }
+ function clearRoom(){
+  safeStore.clear();room=undefined;id=undefined;canReturn=false;reset=true;lastFrame=-1
+  const url=new URL(location.href);url.searchParams.delete('room');history.replaceState(null,'',url)
+  code.value='';delete el('room-title').dataset.code;list.replaceChildren()
+  const oldSocket=socket;socket=undefined;oldSocket?.disconnect()
+  if(timer){clearInterval(timer);timer=undefined}
+  draw()
+ }
  async function resume(){
   const saved=safeStore.read()
   if(!saved||reconnectAttempt)return
@@ -56,7 +65,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   try{
    const result=await ack<Admission>('resume',saved)
    if(result.ok)accept(result.data)
-   else {message.textContent=result.error;if(result.error.includes('expired')){safeStore.clear();room=undefined;id=undefined;draw()}}
+   else {message.textContent=result.error;if(result.error.includes('expired'))clearRoom()}
   }finally{reconnectAttempt=false}
  }
  function connection(){
@@ -68,10 +77,10 @@ export function bindOnline(onRoomChanged:()=>void):Online {
    void resume()
    if(timer)clearInterval(timer)
    timer=setInterval(async()=>{const before=performance.now();const r=await ack('ping-ms',null)
-    if(r.ok)info.textContent='WebSocket · '+Math.round(performance.now()-before)+' ms'
+    if(r.ok&&socket?.connected&&room)info.textContent='WebSocket · '+Math.round(performance.now()-before)+' ms'
    },2000)
   })
-  socket.on('disconnect',()=>{if(timer)clearInterval(timer);info.textContent='Reconnecting…';message.textContent='Connection lost. Trying to reconnect.';draw()})
+  socket.on('disconnect',()=>{if(!socket)return;if(timer)clearInterval(timer);info.textContent='Reconnecting…';message.textContent='Connection lost. Trying to reconnect.';draw()})
   socket.on('connect_error',()=>{message.textContent='Can’t reach the game server. Check its URL and that it allows this site.'})
   socket.on('room',(v:Room)=>{if(room&&v.code===room.code){if(v.phase!==room.phase){reset=true;canReturn=false;lastFrame=-1}room=v;draw()}})
   socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id&&id===v.you?.id&&v.frame>lastFrame){
@@ -116,6 +125,14 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  }
  difficulty.onchange=async()=>{const r=await ack('difficulty',difficulty.value);if(!r.ok)message.textContent=r.error}
  mode.onchange=async()=>{const r=await ack('mode',mode.value);if(!r.ok)message.textContent=r.error}
+ leave.onclick=async()=>{
+  if(!room||leaving)return
+  leaving=true;draw()
+  const r=await ack('leave',null)
+  leaving=false
+  if(r.ok){clearRoom();message.textContent='Room left.'}
+  else{message.textContent=r.error;draw()}
+ }
  el('room-return').onclick=async()=>{const r=await ack('lobby',null);if(!r.ok)message.textContent=r.error}
  start.onclick=async()=>{const r=await ack('start',null);if(!r.ok)message.textContent=r.error}
  if(safeStore.read())connection()

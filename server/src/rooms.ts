@@ -131,6 +131,22 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    f.room.targets=makeRange();f.room.survival=createSurvival();f.room.operation=createOperation();f.room.frame=0
    f.room.phase='lobby';emit(f.room);return {ok:true,data:undefined}
   })
+  handler('leave',z.null(),async()=>{
+   const f=affiliation.get(s.id)
+   if(!f)return FAILURE('Not in a room.')
+   const {room:r,member:p}=f
+   pending=true
+   try{
+    affiliation.delete(s.id);r.members.delete(p.id)
+    delete r.operation.players[p.id];p.actor.dispose()
+    if(r.members.size){
+     if(r.host===p.id)r.host=([...r.members.values()].find(m=>m.connected)??r.members.values().next().value!).id
+     emit(r)
+    }else rooms.delete(r.code)
+    await s.leave(r.code)
+    return {ok:true,data:undefined}
+   }finally{pending=false}
+  })
   handler('ping-ms',z.null(),()=>({ok:true,data:undefined}))
   s.on('input',(raw:unknown)=>{
    const f=affiliation.get(s.id)
