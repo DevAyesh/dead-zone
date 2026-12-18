@@ -10,7 +10,7 @@
 </head>
 <body>
 <main>
-  <div id="viewport" aria-label="3D training yard"></div>
+  <div id="viewport" inert aria-label="3D training yard"></div>
   <div id="hud" hidden>
     <div class="mission">
       <div class="tag">Foundry 07 <span id="match-mode"></span></div>
@@ -59,14 +59,14 @@
               Private room <small>1–4 players</small>
             </h2>
             <div class="fields">
-              <input id="nickname" aria-label="Nickname" placeholder="Nickname" maxlength="22" autocomplete="nickname">
-              <input id="room-code" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" spellcheck="false">
+              <input id="nickname" aria-describedby="room-status" aria-label="Nickname" placeholder="Nickname" maxlength="22" autocomplete="nickname">
+              <input id="room-code" aria-describedby="room-status" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" spellcheck="false">
             </div>
             <div class="actions">
-              <button id="room-create">
+              <button id="room-create" disabled>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Create room
               </button>
-              <button id="room-join">
+              <button id="room-join" disabled>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h6v18h-6M2 12h13m-5-5 5 5-5 5"/></svg>Join room
               </button>
             </div>

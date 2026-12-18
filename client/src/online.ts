@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client'
+import { nicknameSchema, codeSchema } from '../../shared/src/protocol'
 import { type Room, type Admission, type Reply, type Snapshot, type InputPacket } from '../../shared/src/protocol'
 export type Online = { enter:(input:InputPacket)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; resetSequence:()=>boolean }
 const safeStore = {
@@ -17,16 +18,17 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  let reconnectAttempt=false, timer:ReturnType<typeof setInterval>|undefined
  const draw=()=>{
   roomView.hidden=!room
-  el("room-entry").hidden=Boolean(room)
+  el('room-entry').hidden=Boolean(room)
   if(!room){info.textContent='';delete info.dataset.transport;onRoomChanged();return}
   leave.disabled=leaving||!socket?.connected
   el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode==='survival'&&!canReturn)
   const mine=room.players.find(p=>p.id===id), host=room.host===id
   el('room-title').textContent='Room '+room.code
   el('room-title').dataset.code=room.code
-  ready.disabled=room.phase!=='lobby'||!socket?.connected
+  ready.hidden=room.phase!=='lobby'
+  ready.disabled=!socket?.connected
   ready.textContent=mine?.ready?'Not ready':'Ready'
-  start.hidden=!host;start.disabled=room.phase!=='lobby'||!socket?.connected||room.players.some(p=>!p.ready||!p.connected)
+  start.hidden=!host||room.phase!=='lobby';start.disabled=!socket?.connected||room.players.some(p=>!p.ready||!p.connected)
   difficulty.disabled=!host||room.phase!=='lobby'||!socket?.connected
   difficulty.value=room.difficulty;mode.value=room.mode;mode.disabled=difficulty.disabled
   list.replaceChildren(...room.players.map(p=>{
@@ -106,6 +108,16 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  let busy=false
  async function request(event:'join'|'create'){
   if(busy||room)return
+  if(!nicknameSchema.safeParse(nickname.value).success){
+   message.textContent='Enter a nickname using letters, numbers, spaces, dots, underscores or hyphens.'
+   nickname.focus()
+   return
+  }
+  if(event==='join'&&!codeSchema.safeParse(code.value).success){
+   message.textContent='Enter the 10-character room code using 0–9 and A–F.'
+   code.focus()
+   return
+  }
   busy=true;message.textContent='Connecting…'
   try{
    if(!await ensure()){message.textContent='Can’t reach the multiplayer server.';return}
@@ -116,6 +128,8 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  }
  const selected=new URL(location.href).searchParams.get('room')
  if(selected)code.value=selected
+ el('room-create').removeAttribute('disabled')
+ el('room-join').removeAttribute('disabled')
  el('room-create').onclick=()=>void request('create')
  el('room-join').onclick=()=>void request('join')
  el('room-invite').onclick=async()=>{

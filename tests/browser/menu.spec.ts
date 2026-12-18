@@ -20,3 +20,14 @@ test('keyboard users can read the controls and return to launch options', async 
   await expect(page.getByText('Revive teammate')).toBeHidden()
   await expect(page.getByRole('button', { name: 'Solo survival' })).toBeVisible()
 })
+
+test('invalid room entries identify the field before connecting', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create room' }).click()
+  await expect(page.getByLabel('Nickname')).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'Enter a nickname' })).toBeVisible()
+  await page.getByLabel('Nickname').fill('Scout')
+  await page.getByRole('button', { name: 'Join room' }).click()
+  await expect(page.getByLabel('Room code')).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: '10-character room code' })).toBeVisible()
+})

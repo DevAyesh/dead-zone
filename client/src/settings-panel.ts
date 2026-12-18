@@ -17,7 +17,8 @@ export function mountSettings(onChange:(settings:Settings)=>void){
   panel.append(label)
   return label
  }
- function slider(key:keyof typeof settingRanges,text:string,unit:string,input=document.createElement('input')){
+ function slider(key:keyof typeof settingRanges,text:string,unit:string){
+  const input=document.createElement('input')
   const [min,max]=settingRanges[key]
   input.type='range';input.min=String(min);input.max=String(max);input.step='1'
   const output=document.createElement('span')

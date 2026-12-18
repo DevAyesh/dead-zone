@@ -244,9 +244,11 @@ async function init() {
   overlay.classList.toggle('paused',session.mode==='survival'||session.mode==='training')
   soloButton.hidden=online.isSeated()||session.mode==='survival'
   soloButton.disabled=online.isSeated()
+  soloButton.classList.toggle('primary',session.mode==='menu')
   play.classList.toggle('primary',session.mode!=='menu')
   notice.textContent=session.mode==='online'
    ? finished(shownOperation)?'Match ended.':'Match live. Opening the menu does not pause play.'
+   : online.isSeated()?'Ready up to join the match.'
    : session.mode!=='menu'?'Paused':'Defend the relay. Survive five waves. Extract.'
   play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&finished(shownOperation)
   playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
@@ -256,7 +258,7 @@ async function init() {
  }
  function pause(){
   redraw=true;active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
-  overlay.hidden=false;hud.hidden=true
+  overlay.hidden=false;hud.hidden=true;viewport.inert=true
   closeTools()
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
   syncMenu()
@@ -288,7 +290,7 @@ async function init() {
   void soundscape.unlock()
   closeTools()
   matchMode.textContent=online.room()?.mode??session.mode
-  active=true;acc=0;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
+  active=true;acc=0;overlay.hidden=true;hud.hidden=false;viewport.inert=false;renderer.domElement.focus()
   const dragLook=()=>{hud.dataset.look='drag';document.querySelector('#aim-key')!.textContent='Drag'}
   try{
    const lock=renderer.domElement.requestPointerLock?.()

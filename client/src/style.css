@@ -128,6 +128,7 @@ h1 strong {
   background-position: right;
   clip-path: polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%);
 }
+.launch button.primary:focus-visible { outline-color: var(--ink); outline-offset: -5px }
 .launch button:not(#solo-menu)::after {
   content: '';
   margin-left: auto;
@@ -140,7 +141,8 @@ h1 strong {
 #solo-menu { justify-content: center; font-size: 1rem }
 .paused #notice { color: var(--gold); text-transform: uppercase; font: 700 1.3rem var(--label); letter-spacing: .1em }
 .paused #play { order: -1 }
-.seated .solo-options, .paused:not(:has(#solo-survival:not([hidden]))) .solo-options { display: none }
+.paused #solo-menu { order: -1 }
+.launch:has(#solo-survival[hidden]) .solo-options { display: none }
 .seated #notice { margin-bottom: 1rem }
 .seated h1 strong, .paused h1 strong { font-size: 17cqi }
 #overlay:not(.seated) .rooms { margin-top: clamp(20px, 3.6vh, 42px); border-top: 1px solid var(--line); padding-top: clamp(14px, 2.6vh, 28px) }
@@ -230,6 +232,7 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
   #overlay { background-position: center, center, 79% top }
   .menu-scroll { background: linear-gradient(0deg,#080d0ef5, #080d0e9e 72%, #080d0e66) }
   .menu { margin: auto auto 1rem }
+  .solo-options select { font-size: .87rem }
   summary, .location { font-size: .89rem }
   .location { letter-spacing: .05em }
   footer { gap: .85rem }
@@ -237,6 +240,7 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 }
 @media (max-width: 359px) {
   .location { display: none }
+  .actions button svg { display: none }
 }
 @media (max-height: 690px) {
   :root { --space: 8px }
