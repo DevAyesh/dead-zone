@@ -1,13 +1,14 @@
+import { createActionBuffer } from '../../shared/src/action-buffer'
 import { randomBytes } from 'node:crypto'
 import {createOperation,tickOperation,operationView,type Operation} from '../../shared/src/operation'
 import {createSurvival,tickSurvival,waveView,type SurvivalState} from '../../shared/src/survival'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
-import { codeSchema,nicknameSchema,difficultySchema,modeSchema,controlsSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
+import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
 import { defaultGear, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
-type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number;gear:Gear}
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean}
 type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation}
 const FAILURE=(error:string):Reply<never>=>({ok:false,error})
 const authority = new Map<string,{until:number;count:number}>()
@@ -27,9 +28,11 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  const view=(r:State):Room=>({code:r.code,phase:r.phase,host:r.host,difficulty:r.difficulty,mode:r.mode,players:[...r.members.values()].map(({id,nickname,connected,ready})=>({id,nickname,connected,ready}))})
  const emit=(r:State)=>io.to(r.code).emit('room',view(r))
  const admission=(r:State,p:Member):Reply<Admission>=>({ok:true,data:{id:p.id,token:p.token,room:view(r)}})
+ const issueEpoch=()=>randomBytes(8).toString('hex')
+ const resetInput=(p:Member)=>{p.input=idle();p.seq=0;p.lastInput=0;p.inputEpoch=issueEpoch();p.actions=createActionBuffer();p.interactPressed=false}
  const connectedCount=()=>io.engine.clientsCount
  const admit=async(s:Socket,r:State,nickname:string,actor:Actor)=>{
-  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0,gear:defaultGear()}
+  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0,gear:defaultGear(),inputEpoch:issueEpoch(),actions:createActionBuffer(),interactPressed:false}
   r.members.set(p.id,p);if(!r.host)r.host=p.id
   affiliation.set(s.id,{room:r,member:p})
   await s.join(r.code)
@@ -90,7 +93,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    if(pending||affiliation.has(s.id))return FAILURE('Already in a room.')
    const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>x.token===token)
    if(!r||!p||p.connected||Date.now()-p.offlineAt>60000)return FAILURE('Your previous session has expired.')
-   p.connected=true;p.socketId=s.id;p.lastInput=0;p.input=idle();p.seq=0;r.emptyAt=0
+   p.connected=true;p.socketId=s.id;resetInput(p);r.emptyAt=0
    affiliation.set(s.id,{room:r,member:p});await s.join(r.code)
    emit(r);return admission(r,p)
   })
@@ -113,6 +116,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    const f=affiliation.get(s.id)
    if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id)return FAILURE('Only the lobby host can start.')
    if([...f.room.members.values()].some(x=>!x.connected||!x.ready))return FAILURE('Wait until everyone is connected and ready.')
+   for(const p of f.room.members.values())resetInput(p)
    f.room.phase='playing';emit(f.room);return {ok:true,data:undefined}
   })
   handler('lobby',z.null(),()=>{
@@ -122,7 +126,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    let index=0
    for(const p of f.room.members.values()){
     p.actor.restore({x:index===0?0:index%2?1.75:-1.75,y:1,z:13-index*.75,vy:0,grounded:false,jumpWasDown:false})
-    index++;p.ready=false;p.gear=defaultGear();p.input=idle();p.seq=0;p.lastInput=0
+    index++;p.ready=false;p.gear=defaultGear();resetInput(p)
    }
    f.room.targets=makeRange();f.room.survival=createSurvival();f.room.operation=createOperation();f.room.frame=0
    f.room.phase='lobby';emit(f.room);return {ok:true,data:undefined}
@@ -134,9 +138,11 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    const now=Date.now()
    if(now-inputWindow>1000){inputWindow=now;inputs=0;floods=0}
    if(++inputs>75){if(++floods>50)s.disconnect();return}
-   const v=controlsSchema.safeParse(raw)
-   if(!v.success||v.data.seq<=f.member.input.seq)return
-   f.member.input=v.data;f.member.lastInput=now
+   const v=inputPacketSchema.safeParse(raw)
+   if(!v.success||v.data.epoch!==f.member.inputEpoch||v.data.seq<=f.member.input.seq)return
+   const {actions,epoch,...controls}=v.data
+   if(actions)f.member.actions.accept(actions)
+   f.member.input=controls;f.member.lastInput=now
   })
   s.on('disconnect',()=>detach(s.id))
  })
@@ -151,15 +157,18 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    const targets=r.mode==='survival'?r.survival.enemies:r.targets
    if(r.mode==='training')advanceRange(targets)
    for(const p of r.members.values()){
-    const i=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
+    const held=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
+    const action=p.connected?p.actions.take():undefined
+    const i={...held,jump:false,reload:action?.kind==='reload',equip:action?.kind==='equip'?action.item:undefined}
+    p.interactPressed=action?.kind==='interact'&&p.gear.health>0
     if(r.operation.phase!=='extracted'&&r.operation.phase!=='lost'){
-     if(p.gear.health>0)p.actor.tick(i,SIM_STEP)
+     if(p.gear.health>0)p.actor.tick(i,SIM_STEP,action?.kind==='jump')
      stepGear(p.gear,i,p.actor.position(),targets)
     }
     p.seq=p.input.seq
    }
    if(r.mode==='survival'){
-    const live=[...r.members.values()].filter(p=>p.connected).map(p=>({id:p.id,...p.actor.position(),gear:p.gear,interact:now-p.lastInput<250&&p.input.interact}))
+    const live=[...r.members.values()].filter(p=>p.connected).map(p=>({id:p.id,...p.actor.position(),gear:p.gear,interact:now-p.lastInput<250&&p.input.interact,interactPressed:p.interactPressed}))
     if(live.length&&r.operation.phase!=='extracted'&&r.operation.phase!=='lost'){tickSurvival(r.survival,live,r.difficulty);tickOperation(r.operation,r.survival,live)}
    }
    if(++r.frame%2===0){
@@ -177,7 +186,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     for(const p of connected){
      // One replaceable packet per transport. Sending a second volatile event
      // can drop it immediately after the first write marks the socket busy.
-     const data:Snapshot={...world,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0}}
+     const data:Snapshot={...world,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0,inputEpoch:p.inputEpoch,actionAck:p.actions.ack}}
      io.sockets.sockets.get(p.socketId)?.volatile.emit('snapshot',data)
     }
    }

@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
-import { type Room, type Admission, type Reply, type Snapshot, type Controls } from '../../shared/src/protocol'
-export type Online = { enter:(input:Controls)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; resetSequence:()=>boolean }
+import { type Room, type Admission, type Reply, type Snapshot, type InputPacket } from '../../shared/src/protocol'
+export type Online = { enter:(input:InputPacket)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; resetSequence:()=>boolean }
 const safeStore = {
  read(){try{return JSON.parse(sessionStorage.getItem('deadzone-room-v1')??'null') as {code:string;token:string}|null}catch{return null}},
  write(v:{code:string;token:string}){try{sessionStorage.setItem('deadzone-room-v1',JSON.stringify(v))}catch{}},

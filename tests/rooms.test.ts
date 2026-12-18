@@ -50,8 +50,9 @@ it('does not share membership across rooms and rejects non-input state fields',a
  expect(aa.room.code).not.toBe(bb.room.code)
  expect((await call(b,'resume',{code:aa.room.code,token:bb.token})).ok).toBe(false)
  value(await call(a,'ready',true));value(await call(a,'start',null))
- const snapshot=new Promise<Snapshot>(resolve=>a.once('snapshot',resolve))
- a.emit('input',{...idle(1),credits:999})
+ const before=await observe(a,'snapshot',v=>v)
+ const snapshot=observe(a,'snapshot',v=>v.frame>before.frame?v:undefined)
+ a.emit('input',{...idle(1),epoch:before.you.inputEpoch,credits:999})
  const state=await snapshot
  expect(state.players).toHaveLength(1)
  expect(state.players[0]?.seq).toBe(0)
@@ -67,8 +68,9 @@ it('authoritatively applies one shot and synchronizes a target to two clients',a
   }
   s.on('snapshot',inspect)
  })
+ const pre=await observe(host,'snapshot',v=>v)
  const state=Promise.all([handle(host),handle(guest)])
- host.emit('input',{...idle(1),fire:true})
+ host.emit('input',{...idle(1),epoch:pre.you.inputEpoch,fire:true})
  expect(await state).toEqual([64,64])
 })
 it('advances the same server survival wave for both connected clients',async()=>{
@@ -127,16 +129,16 @@ it.each([2,4])('delivers private authoritative equipment on every received snaps
  }
  const [host,...rest]=members
  const fired=observe(host,'snapshot',s=>s.you&&s.you.gear.rounds.pistol<12?s.you.gear:undefined)
- host.emit('input',{...idle(1),fire:true})
+ host.emit('input',{...idle(1),epoch:first[0].you.inputEpoch,fire:true})
  const shot=await fired
  expect(shot.rounds.pistol).toBe(11)
  for(const s of rest){const other=await observe(s,'snapshot',p=>p.you?.gear);expect(other.rounds.pistol).toBe(12)}
 })
 it('restores equipment and ammunition after reconnect without copying another seat',async()=>{
- const {members,adm,connect}=await startPlayers(2)
+ const {members,adm,connect,first}=await startPlayers(2)
  const [host,guest]=members
  const fired=observe(host,'snapshot',s=>s.you&&s.you.gear.rounds.pistol===11?s:undefined)
- host.emit('input',{...idle(1),fire:true})
+ host.emit('input',{...idle(1),epoch:first[0].you.inputEpoch,fire:true})
  await fired
  const disconnected=new Promise<void>(resolve=>guest.on('room',v=>{if(v.players.some((p:{id:string;connected:boolean})=>p.id===adm[0].id&&!p.connected))resolve()}))
  host.disconnect();await disconnected
@@ -146,3 +148,37 @@ it('restores equipment and ammunition after reconnect without copying another se
  expect((await state).rounds.pistol).toBe(11)
 })
 
+it('keeps an equipment switch delivered immediately before an ordinary movement input',async()=>{
+ const {members,first}=await startPlayers(2)
+ const host=members[0]
+ const epoch=first[0].you.inputEpoch
+ const switched=observe(host,'snapshot',v=>v.you?.gear.active==='marksman'?v.you:undefined)
+ host.emit('input',{...idle(1),epoch,actions:[{id:1,kind:'equip',item:'marksman'}]})
+ host.emit('input',{...idle(2),epoch})
+ expect((await switched).gear.active).toBe('marksman')
+})
+it('handles a retried reload with intervening ordinary inputs and rejects a stale match epoch',async()=>{
+ const {members,first}=await startPlayers(2)
+ const [host,guest]=members
+ const epoch=first[0].you.inputEpoch
+ const fired=observe(host,'snapshot',v=>v.you.gear.rounds.pistol===11?v:undefined)
+ host.emit('input',{...idle(1),epoch,fire:true})
+ await fired
+ const reloaded=observe(host,'snapshot',v=>v.you.gear.rounds.pistol===12&&v.you.gear.reserve.pistol===47?v:undefined,4500)
+ host.emit('input',{...idle(2),epoch,actions:[{id:1,kind:'reload'}]})
+ host.emit('input',{...idle(3),epoch})
+ host.emit('input',{...idle(4),epoch,actions:[{id:1,kind:'reload'}]})
+ const after=await reloaded
+ expect(after.you.actionAck).toBe(1)
+ value(await call(host,'lobby',null))
+ value(await call(host,'ready',true));value(await call(guest,'ready',true))
+ const restarted=observe(host,'snapshot',v=>v.you.inputEpoch!==epoch?v:undefined)
+ value(await call(host,'start',null))
+ const next=await restarted
+ const validated=observe(host,'snapshot',v=>v.players.find(p=>p.id===v.you.id)?.seq===1?v:undefined)
+ host.emit('input',{...idle(9000),epoch,actions:[{id:1,kind:'equip',item:'healing'}]})
+ host.emit('input',{...idle(1),epoch:next.you.inputEpoch,actions:[{id:1,kind:'equip',item:'rifle'}]})
+ const received=await validated
+ expect(received.you.gear.active).toBe('rifle')
+ expect(received.you.gear.reserve.pistol).toBe(48)
+},12000)

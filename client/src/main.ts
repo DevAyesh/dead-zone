@@ -3,7 +3,7 @@ import { facility, spawn, landmarks, type MovementInput } from '../../shared/src
 import { createPlayer } from '../../shared/src/physics'
 import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView} from '../../shared/src/operation'
-import { SIM_STEP, type Controls,type Difficulty,type PublicOperation } from '../../shared/src/protocol'
+import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
@@ -44,7 +44,7 @@ async function init() {
  resize();addEventListener('resize',resize)
  const soundscape=createAudio()
  let lastWave=0,lastWavePhase='',lastHealth=100
- let held=false,equip:Item|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
+ let held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  const range=makeRange(), waveStatus=document.querySelector<HTMLElement>('#wave-status')!
  let soloWave:SurvivalState|undefined, localOperation=createOperation(), shownOperation:OperationView|PublicOperation|undefined, difficulty:Difficulty='standard'
  const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
@@ -161,6 +161,11 @@ async function init() {
   for(const [id,m] of creatures)if(!alive.has(id)){s.remove(m);creatures.delete(id)}
  }
  let seq=0, inMatch=false, holding:Controls[]=[]
+ let inputEpoch:string|undefined, actionId=0
+ let pendingActions:PlayerAction[]=[], newActions:ActionPress[]=[]
+ function resetNetworkInput(epoch?:string){
+  inputEpoch=epoch;seq=0;holding=[];actionId=0;pendingActions=[];newActions=[]
+ }
  const peers=new Map<string,{mesh:T.Mesh;target:T.Vector3}>()
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
  const meshMat=new T.MeshStandardMaterial({color:0xdb9b59,emissive:0x40230c,roughness:.65})
@@ -172,13 +177,14 @@ async function init() {
   }
  })
  online.onSnapshot(v=>{
-  if(online.resetSequence()){seq=0;holding=[]}
+  if(online.resetSequence()||inputEpoch!==v.you.inputEpoch)resetNetworkInput(v.you.inputEpoch)
+  pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
   applyGear(v.you.gear)
   showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
-   if(gear.health>0&&!['lost','extracted'].includes(v.operation?.phase??''))for(const i of holding)player.tick(i,SIM_STEP)
+   if(gear.health>0&&!['lost','extracted'].includes(v.operation?.phase??''))for(const i of holding)player.tick(i,SIM_STEP,i.jump)
   }
   const ids=new Set(v.players.filter(x=>x.id!==online.id()).map(x=>x.id))
   for(const [id,p] of peers)if(!ids.has(id)){s.remove(p.mesh);peers.delete(id)}
@@ -193,7 +199,7 @@ async function init() {
   }
   viewport.dataset.peers=JSON.stringify(remote)
  })
- const pause=()=>{redraw=true;active=false;held=false;keys.clear();overlay.hidden=false;hud.hidden=true;play.textContent=inMatch?'Resume match':'Resume training'}
+ const pause=()=>{redraw=true;active=false;held=false;keys.clear();newActions=[];overlay.hidden=false;hud.hidden=true;play.textContent=inMatch?'Resume match':'Resume training'}
  function look(dx:number,dy:number){const ratio=Number(sensitivity.value)*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  play.addEventListener('click',()=>{
   const was=inMatch;inMatch=online.isLive();if(was!==inMatch)ammoEffect=0
@@ -213,8 +219,19 @@ async function init() {
  renderer.domElement.addEventListener('pointerdown',(e)=>{drag=true;if(e.button===0&&active)held=true})
  addEventListener('pointerup',()=>{drag=false;held=false})
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===renderer.domElement)hud.dataset.look='locked';else if(hud.dataset.look==='locked')pause()})
- addEventListener('keydown',e=>{if(e.code==='Escape'&&active){pause();return}if(active&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(active){keys.add(e.code);const n=Number(e.code.replace(/^Digit/,''));if(n>=1&&n<=7)equip=agents[n-1]}})
- addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear()})
+ addEventListener('keydown',e=>{
+  if(e.code==='Escape'&&active){pause();return}
+  if(!active)return
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
+  keys.add(e.code)
+  if(e.repeat||newActions.length+pendingActions.length>=MAX_PENDING_ACTIONS)return
+  const slot=Number(e.code.replace(/^Digit/,''))
+  if(slot>=1&&slot<=7)newActions.push({kind:'equip',item:agents[slot-1]})
+  else if(e.code==='KeyR')newActions.push({kind:'reload'})
+  else if(e.code==='Space')newActions.push({kind:'jump'})
+  else if(e.code==='KeyE')newActions.push({kind:'interact'})
+ })
+ addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear();newActions=[]})
  document.addEventListener('mousemove',e=>{if(active&&(document.pointerLockElement===renderer.domElement||drag))look(e.movementX,e.movementY)})
  const pressed=(...codes:string[])=>codes.some(c=>keys.has(c))
  play.disabled=false;soloButton.disabled=false;play.textContent='Enter training yard';notice.textContent='Enter solo training or join a private multiplayer room.'
@@ -227,22 +244,29 @@ async function init() {
    const input:MovementInput={strafe:Number(pressed('KeyD'))-Number(pressed('KeyA')),forward:Number(pressed('KeyW','ArrowUp'))-Number(pressed('KeyS','ArrowDown')),sprint:pressed('ShiftLeft','ShiftRight'),crouch:pressed('KeyC','ControlLeft'),jump:pressed('Space'),yaw}
    const step=SIM_STEP
    while(acc>=step){
-    const combat={fire:held,reload:pressed('KeyR'),interact:pressed('KeyE'),equip,pitch};equip=undefined
+    const action=newActions.shift()
+    const combat={fire:held,reload:action?.kind==='reload',interact:pressed('KeyE'),equip:action?.kind==='equip'?action.item:undefined,pitch}
+    const jump=action?.kind==='jump'
     if(!inMatch){
-     if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(input,step)
+     if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(input,step,jump)
      const targets=soloWave?.enemies??range
      if(!soloWave)advanceRange(range)
      if(!['lost','extracted'].includes(shownOperation?.phase??''))stepGear(gear,{...input,...combat},player.position(),targets)
      if(soloWave){
-      const party=[{id:'solo',...player.position(),gear,interact:combat.interact}]
+      const party=[{id:'solo',...player.position(),gear,interact:combat.interact,interactPressed:action?.kind==='interact'}]
       if(localOperation.phase!=='lost'&&localOperation.phase!=='extracted'){tickSurvival(soloWave,party,difficulty);tickOperation(localOperation,soloWave,party)}
       showOperation(operationView(localOperation),'solo')
      }
      applyGear(gear);showTargets(soloWave?.enemies??targets);showWave(soloWave&&waveView(soloWave))
     }else if(online.isConnected()){
-     if(online.resetSequence()){seq=0;holding=[]}
-     const frame:Controls={...input,...combat,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),seq:++seq}
-     if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(frame,step);holding.push(frame);holding=holding.slice(-16);online.enter(frame)
+     if(online.resetSequence())resetNetworkInput()
+     if(inputEpoch){
+      if(action&&pendingActions.length<MAX_PENDING_ACTIONS)pendingActions.push({...action,id:++actionId})
+      const frame:Controls={...input,...combat,jump,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),seq:++seq}
+      if(gear.health>0&&!['lost','extracted'].includes(shownOperation?.phase??''))player.tick(frame,step,jump)
+      holding.push(frame);if(holding.length>16)holding.shift()
+      online.enter({...frame,jump:false,reload:false,equip:undefined,epoch:inputEpoch,actions:pendingActions})
+     }
     }
     acc-=step
    }
