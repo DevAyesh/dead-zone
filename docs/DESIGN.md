@@ -37,3 +37,19 @@ For a public code example of controlling which HUD elements are visible in
 different game states, see [Valve's Source SDK HUD implementation](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/client/hud.cpp).
 Deadzone uses its own TypeScript and HTML implementation in
 [`main.ts`](../client/src/main.ts) and [`interface.ts`](../client/src/interface.ts).
+
+## Match view
+
+[The Call of Duty team's HUD breakdown](https://www.callofduty.com/blog/2026/03/black-ops-7-black-ops-royale-battle-royale-deep-dive)
+is a reference for the placement of navigation, vitals, weapon information
+and quick equipment access. Deadzone's own compass and north-up floor plan
+track the active player's yaw and position. The minimap shows shared cover
+and survival objectives. Amber marks the supply ring and cyan marks the
+relay or extraction. Only the active item is highlighted in the seven-slot
+equipment strip. The resupply prompt uses the same radius and credit cost
+as the simulation.
+
+The first-person pass uses a separate depth buffer clear and a fixed lens
+so the hand and sights stay in frame across world FOV changes. The yard
+uses static contact shading at all presets. High quality adds directional
+shadows for fixed architecture. The distant skyline is decorative.

@@ -254,72 +254,183 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
   footer { padding-block: 14px }
 }
 
-/* Keep the center of the sightline clear, including in four-seat rooms. */
+/* In-match interface. Keep the center clear of all but the aim point. */
 #hud {
-  --edge: clamp(12px, 2.25vw, 38px);
-  --glass: #080f11df;
+  --edge: clamp(14px, 2.2vw, 40px);
+  --glass: #091014c9;
+  --ice: #77e9e2;
   pointer-events: none;
-  font: 700 1rem/1.25 var(--label);
+  font: 700 clamp(14px, 1.25vw, 20px)/1.13 var(--label);
   letter-spacing: .055em;
   text-transform: uppercase;
+  text-shadow: 0 1px 4px #010404, 0 0 8px #05090995;
+  background: linear-gradient(#060c104f, transparent 18%, transparent 73%, #03090d96);
 }
-.mission, .squad, #gear-status, #controls { position: absolute }
-.mission, .squad { top: var(--edge); display: grid; gap: 5px }
-.mission { left: var(--edge); max-width: min(48%, 24rem); justify-items: start }
-.squad { right: var(--edge); max-width: min(43%, 20rem); justify-items: end }
-.mission > *, .squad > *, #gear-status, #controls { background: var(--glass); padding: .5em .8em }
-.tag { border-left: 3px solid var(--gold); letter-spacing: .12em }
-#match-mode { color: var(--gold); margin-left: .75em }
-#wave-status { font-size: 1.45em; color: var(--gold) }
-#operation-status { color: #ccf6e6; line-height: 1.45 }
-#live-status, #team-status { text-transform: none; font: 600 .84em/1.5 system-ui,sans-serif; letter-spacing: 0; overflow-wrap: anywhere }
-#team-status { list-style: none; border-right: 3px solid #8fe2cd }
-.reticle {
+.navigation, .mission, .compass, #controls, #gear-status, .vitals { position: fixed }
+.navigation, .mission, .compass { top: var(--edge) }
+.navigation { left: var(--edge); width: 9em }
+.radar {
+  position: relative;
+  background: #081419bd;
+  border: 1px solid #d3e7eb6b;
+  box-shadow: inset 0 0 16px #0007;
+}
+.radar canvas { display: block; width: 100% }
+.radar span {
+  background: var(--gold);
+  color: var(--ink);
+  font-size: .78em;
+  padding: .12em .35em;
+  text-shadow: none;
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 2px;
-  height: 2px;
-  background: white;
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0 2px #000);
+  top: -.6em;
+  transform: translateX(-50%);
 }
-.reticle::before, .reticle::after { content: ''; position: absolute; background: white }
-.reticle::before { width: 100%; height: 6px; top: -9px; box-shadow: 0 14px white }
-.reticle::after { height: 100%; width: 6px; left: -9px; box-shadow: 14px 0 white }
-#controls { left: var(--edge); bottom: var(--edge); color: #cbd3cf; font-size: .9em; line-height: 1.7 }
-#controls b { color: var(--white); margin-left: .7em; border: 1px solid #ffffff50; padding: 0 .3em; border-radius: 2px }
-#controls b:first-child { margin-left: 0 }
-#gear-status {
-  right: var(--edge);
-  bottom: var(--edge);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  gap: .5em 1em;
-  font-size: 1.18em;
-  min-width: 13em;
-  border-right: 3px solid var(--gold);
+#map-player {
+  width: 12%;
+  height: 14%;
+  position: absolute;
+  background: var(--gold);
+  clip-path: polygon(50% 0,100% 100%,50% 76%,0 100%);
 }
-#gear-status strong { font-size: 1.4em; line-height: 1; color: var(--gold); text-align: right; white-space: nowrap }
-.health, .armor { padding-bottom: .45em; font-size: .86em; position: relative }
-.health::after, .armor::after {
+.sector {
+  font-size: .88em;
+  padding: .4em;
+  text-align: center;
+  letter-spacing: .18em;
+  border-bottom: 2px solid var(--gold);
+  background: var(--glass);
+}
+.compass {
+  width: 26em;
+  left: 50%;
+  transform: translateX(-50%);
+  overflow: hidden;
+  mask-image: linear-gradient(90deg,transparent,#000 22% 78%,transparent);
+  text-align: center;
+}
+#bearings { position: relative; left: 50%; height: 2em }
+#bearings::before {
   content: '';
   position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: linear-gradient(to right, currentColor var(--value), #ffffff38 var(--value));
+  left: -18em;
+  bottom: .32em;
+  height: .34em;
+  width: 84em;
+  background: repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 1em);
+  box-shadow: 0 2px 6px #0005;
 }
-.armor { color: #89e8dd }
-.critical { color: #ff8877 }
-.reload { color: var(--gold); grid-column: 1 / -1; text-align: right }
-@media (max-width: 850px), (max-height: 540px) {
-  #hud { font-size: .84rem }
-  #gear-status { bottom: calc(var(--edge) + 42px) }
-  #controls { right: var(--edge); text-align: center }
+#bearings span { position: absolute; transform: translateX(-50%) }
+#heading { display: inline-block; min-width: 3.3em; padding: .23em .55em; color: var(--gold); background: var(--glass); font-size: .95em }
+#heading::before { content: ''; position: absolute; left: calc(50% - .34em); top: 1.45em; border: .34em solid transparent; border-bottom-color: var(--gold) }
+.mission { right: var(--edge); text-align: right; max-width: 16em }
+.mode, #wave-status, #operation-status, #live-status, #team-status {
+  background: linear-gradient(90deg, #0a151a70, #081115db);
+  padding: .52em .88em;
+  margin-bottom: .24em;
+}
+.mode { display: flex; gap: .6em; justify-content: end; align-items: center; letter-spacing: .12em; border-right: .2em solid var(--gold) }
+.mode svg { color: var(--gold) }
+#wave-status { font-size: 1.3em; color: var(--gold) }
+#operation-status { font-size: 1em; line-height: 1.5; position: relative }
+#operation-status::after, .vitals > span::after, .magazine {
+  content: '';
+  display: block;
+  height: .33em;
+  background: linear-gradient(to right, currentColor var(--value), #e3ebed38 var(--value));
+}
+#operation-status::after { margin-top: .35em; color: var(--ice) }
+#team-status, #live-status { font: 600 .78em/1.45 system-ui, sans-serif; text-transform: none; letter-spacing: 0 }
+#team-status { list-style: none; margin-top: .4em; max-width: 32vw; width: max-content; background: var(--glass); border-left: 2px solid var(--ice); overflow-wrap: anywhere }
+.reticle {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 2px; height: 2px;
+  background: white;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000);
+}
+.reticle::before, .reticle::after { content: ''; position: absolute; background: white }
+.reticle::before { width: 100%; height: 7px; top: -12px; box-shadow: 0 19px white }
+.reticle::after { height: 100%; width: 7px; left: -12px; box-shadow: 19px 0 white }
+#controls, #gear-status, .vitals { bottom: var(--edge) }
+#gear-status { right: var(--edge); min-width: 9em; text-align: right; line-height: 1 }
+#gear-status .divider { position: absolute; clip-path: inset(50%) }
+.weapon-name { display: block; color: var(--gold); letter-spacing: .19em; font-size: 1.1em }
+.rounds { display: block; margin: .03em 0 .13em; font-size: 2.9em; font-weight: 700; letter-spacing: .015em }
+.rounds small { font-size: .51em; color: #dee4e5 }
+#gear-status:is([data-active=healing],[data-active=melee]) .rounds { font-size: 1.7em; margin-top: .25em }
+.magazine {
+  height: .52em;
+  color: var(--gold);
+  mask: linear-gradient(90deg,#000 calc(100% - 2px), transparent 0) 0 0 / calc(100% / var(--capacity)) 100%;
+}
+.vitals { left: var(--edge); width: 15em; display: grid; gap: .53em; text-align: left }
+.vitals > span { display: grid; grid-template-columns: 1em 5.25em auto; white-space: nowrap; align-items: center; gap: .4em; font-size: 1.1em }
+.vitals svg { width: 1em; height: 1em; fill: currentColor; stroke: none; filter: drop-shadow(0 1px 2px #000) }
+.vitals > span::after {
+  height: .56em;
+  mask: linear-gradient(90deg,#000 calc(100% - 2px), transparent 0) 0 0 / 10% 100%;
+}
+.armor { color: var(--ice) }
+.critical { color: #ff927b }
+.reload { position: absolute; right: 0; bottom: 110%; color: var(--gold); font-size: .9em }
+#controls { left: 50%; transform: translateX(-50%); text-align: center }
+#controls ol { display: flex; gap: .22em; margin: 0; padding: 0; list-style: none }
+#controls li {
+  position: relative;
+  width: 3.6em;
+  height: 2.9em;
+  padding: .13em .27em;
+  text-align: left;
+  line-height: 1;
+  border: 1px solid #bfcdcf50;
+  background: var(--glass);
+  color: #c3cdce;
+}
+#controls li[aria-current=true] { color: var(--gold); border-color: currentColor; box-shadow: inset 0 -2px currentColor; background: #332711ed }
+#controls svg { position: absolute; bottom: .12em; right: .28em; width: 2.85em; height: 1.76em; fill: currentColor; stroke: none }
+.keys { font-size: .77em; letter-spacing: .09em; margin-top: .62em; white-space: nowrap; color: #d9e0e2 }
+.keys b { color: var(--gold); margin-left: .8em }
+.keys b:first-child { margin-left: 0 }
+@media (max-width: 1000px) {
+  #hud { font-size: 13px }
+  .compass { width: 29vw }
+  .mission { max-width: 28vw }
+}
+@media (max-width: 815px), (max-height: 540px) {
+  #hud { font-size: 12px; --edge: 12px }
+  #gear-status, .vitals { bottom: calc(var(--edge) + 5em) }
+  .navigation { width: 7.4em }
+  .mission { max-width: 32vw }
+  .mode, #wave-status, #operation-status, #live-status, #team-status { padding: .32em .52em }
+  .mode { letter-spacing: .06em }
+  .compass { width: 26vw }
+  #team-status { font-size: .9em; max-width: 38vw }
+  #wave-status { font-size: 1.14em }
+  #controls li { height: 2.6em }
+  .keys { font-size: .84em }
+  #controls svg { height: 1.56em }
 }
 @media (max-width: 540px) {
-  #hud { font-size: .77rem }
-  #gear-status { bottom: calc(var(--edge) + 55px) }
-  #controls b { margin-left: .3em }
+  .compass, .keys { display: none }
+  .mission { max-width: 47vw }
+  #gear-status, .vitals { bottom: calc(var(--edge) + 3.5em) }
+  #controls li { width: min(3.1em, 12vw) }
+  #controls svg { width: 2.38em }
+  .vitals { width: 12em; font-size: .88em }
 }
+
+#interaction {
+  position: fixed;
+  bottom: 31%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .48em 1em;
+  background: var(--glass);
+  border-bottom: 2px solid var(--gold);
+  white-space: nowrap;
+}
+#interaction:empty { display: none }
+#hud.hurt { box-shadow: inset 0 0 8vmin #ee4e31ac }

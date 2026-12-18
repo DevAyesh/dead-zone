@@ -10,7 +10,7 @@ contains geometry and PBR materials, without textures or external assets.
 | Industrial kit | `scripts/generate-industrial-kit.mjs` → `client/public/models/deadzone-industrial.glb` |
 | Facility framing, directional signs and lighting | `client/src/art.ts` |
 | Creature silhouettes and limb motion | `client/src/main.ts` |
-| Equipment blockouts, recoil and flash | `client/src/main.ts` |
+| First-person equipment, recoil and flash | `client/src/equipment.ts`, `client/src/main.ts` |
 | Gear, wave, damage and extraction cues | `client/src/audio.ts`, synthesized with Web Audio |
 
 No third-party game model, texture, or recording is bundled in
@@ -41,5 +41,33 @@ hand-animated equipment and reusable character rigs are not finished.
 Use case: stylized-concept. Asset: full bleed high-budget survival shooter video game title screen KEY ART only, horizontal cinematic 16:9 landscape, 2048x1152. Original editorial quality, detailed textured realistic digital matte painting with crisp painterly accents, grain and confident strong silhouettes. No typography or GUI.
 Composition is absolutely asymmetrical. Entire LEFT 40% nearly black faded empty shadow of industrial wall and dark fog, quiet negative space for menu I will add later. On RIGHT THIRD, an iconic single large imposing adult survivor in charcoal-black weathered tactical rain gear, faded industrial ochre yellow hood and shoulder fabric with black straps and dark backpack, face completely obscured by detailed black full-face respirator gas mask with two circular dark glass eyepieces catching small amber reflections. Three quarter view facing toward left. Head centered at 74% across frame, 30% from top. Show from upper thighs up with top of hood well below top edge, rugged gloved hands holding a realistic dark rifle diagonally at low ready pointing down-left, barrel ending near bottom center. Striking rim light on hood, rain streaks, battle worn buckles, cables and thick stitched textiles, breath and ash in air. No logos or insignia.
 Behind subject in middle distance at center-right, abandoned brutalist steel foundry at dusk, industrial pipe bridges, smokestacks and dangling wires silhouetted against luminous cold pale desaturated teal-grey sky and atmospheric blue-green mist. In the middle of the picture around 50% across and 67% down: a few small distant ominous human infected silhouettes shambling through thick fog in a wet loading yard with fiery amber emergency lamps and orange smoke in one doorway, reflected on wet ground. Cinematic charcoal shadows, gold-orange sparks and subtle embers. Moody beautiful and grounded, magazine cover caliber game artwork with strong art direction. No text anywhere, no interface, no lettering, no watermark, no border, no graphic overlays, no existing franchise characters.
+
+</details>
+
+## In-game Foundry assets
+
+The equipment, sights, gloves and arms in `client/src/equipment.ts` use original
+geometry built in Three.js. The HUD silhouettes, map, reticle and compass are
+drawn locally in `client/src/hud.ts`, `client/index.html` and `client/src/style.css`.
+The floor plan uses the shared facility data. The yard's raised pipework,
+tanks, lights, cladding, lane markings and contact shadows are defined in
+`client/src/art.ts` and `client/src/yard.ts`.
+
+The two textures below were created for this game with OpenAI's built-in
+image generator and converted to WebP with FFmpeg. The refinery is the
+distant horizon on a camera-centered sky sphere. The concrete is a material
+on world geometry. Neither image contains a weapon, player or HUD.
+
+<details>
+<summary>Refinery panorama prompt for client/public/refinery.webp</summary>
+
+A professional panoramic skybox environment texture for a high end 3D first person survival game. Ultra wide 2.5:1 panoramic seamless matte painting, filling entire frame edge to edge. Show a realistic dystopian industrial refinery skyline at luminous overcast late afternoon, teal blue grey atmospheric haze. We stand on the outskirts looking up a little. Upper 50 percent is expansive dramatic richly textured stormy sky with a silvery gold luminous break in the blue grey clouds, hazy pale sunlight near the left third, and smoke wafting across sky. Lower half is a single continuous horizontal band of layered, weathered industrial factory silhouettes all the way across the horizon: densely clustered complex dark smokestacks with white and faded red bands, lattice radio towers, enormous rusted pipes and furnaces, safety railing catwalks, a few smoking chimneys, tall gantry cranes and corrugated factory rooftops fading into fog, punctuated by vivid tiny orange glowing lamps in the haze. Several tall thin industrial chimneys rise into the upper middle of the frame. Distant massive scale, cinematic strong light and shadow, high-detail photorealistic industrial architecture, gritty atmosphere, restrained color. Bottom edge should cut across the buildings, darkest at bottom. No ground or road visible, no people, no nearby objects, no vehicles, no text, no UI, no logos. No borders or letterboxing. Left and right edges should tile horizontally.
+
+</details>
+
+<details>
+<summary>Concrete material prompt for client/public/concrete.webp</summary>
+
+Create a square seamless repeating PBR base color texture of old rain-slick dark neutral grey industrial yard concrete. Orthographic straight overhead flat scan, square 1:1, realistic and detailed video game texture. One continuous 5 meter by 5 meter area of grimy industrial concrete ground, aged mottled patches, fine granular aggregate, hairline fractures, tiny embedded stones, thin chipped expansion seams between four broad poured concrete slabs, eroded edges with black grime, darker rain damp stains, some subtle tire scuffs, a few rusty stains. Mid value overall with dark and light detail. All 4 edges tile seamlessly, balanced non directional even lighting. No large props, no vegetation, NO painted lines, no lettering, no reflections, no perspective, no shadows or light sources. Entire image texture only.
 
 </details>

@@ -2,8 +2,9 @@ import { type Gear, type Item, tuning } from './combat'
 import type { SurvivalState } from './survival'
 export const SUPPLY = {x:0,z:9.8,radius:1.6}
 export const EXTRACTION = {x:13,z:-15,radius:2.5}
-const relay = {x:0,z:1,radius:2}
-const supplyCost=25, reviveTicks=60, bleedTicks=450, holdTicks=120
+export const RELAY = {x:0,z:1,radius:2}
+export const SUPPLY_COST=25
+const reviveTicks=60, bleedTicks=450, holdTicks=120
 type Seat = {credits:number;down:number;bleeding:number;dead:boolean;pressed:boolean}
 export type Participant = {id:string;x:number;z:number;gear:Gear;interact:boolean;interactPressed?:boolean}
 type Pickup = {id:string;item:Item|'ammo';x:number;z:number;claimed:boolean}
@@ -45,8 +46,8 @@ export function tickOperation(o:Operation,w:SurvivalState,party:Participant[]){
   const seat=o.players[p.id]!
   const justPressed=p.interactPressed??(p.interact&&!seat.pressed)
   seat.pressed=p.interact
-  if(justPressed&&nearby(p,SUPPLY,SUPPLY.radius)&&seat.credits>=supplyCost){
-   seat.credits-=supplyCost;p.gear.shield=Math.min(100,p.gear.shield+25)
+  if(justPressed&&nearby(p,SUPPLY,SUPPLY.radius)&&seat.credits>=SUPPLY_COST){
+   seat.credits-=SUPPLY_COST;p.gear.shield=Math.min(100,p.gear.shield+25)
    if(tuning[p.gear.active].capacity)p.gear.reserve[p.gear.active]+=tuning[p.gear.active].capacity
   }
   for(const pickup of o.pickups)if(!pickup.claimed&&nearby(p,pickup,.9)){
@@ -57,7 +58,7 @@ export function tickOperation(o:Operation,w:SurvivalState,party:Participant[]){
   }
  }
  if(w.phase==='wave'){
-  const pressure=w.enemies.filter(e=>e.hp>0&&nearby(e,relay,relay.radius)).length
+  const pressure=w.enemies.filter(e=>e.hp>0&&nearby(e,RELAY,RELAY.radius)).length
   o.relay=Math.max(0,o.relay-pressure*.047)
   if(o.relay<=0){o.phase='lost';return}
  }

@@ -1,16 +1,19 @@
 import * as T from 'three'
-import { facility, spawn, landmarks, type MovementInput } from '../../shared/src/facility'
+import { spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
-import { agents, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
-import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
+import { agents, defaultGear, makeRange, advanceRange, stepGear, isFire, type Gear, type Target } from '../../shared/src/combat'
+import {createOperation,tickOperation,operationView,SUPPLY,RELAY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
 import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation,type Teammate } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import { createEquipment } from './equipment'
+import { createYard } from './yard'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
 import { bindOnline } from './online'
 import { defaultSettings, graphicsPresets } from './settings'
 import { mountSettings } from './settings-panel'
-import { bindMenuTools, mountGear } from './interface'
+import { bindMenuTools } from './interface'
+import { mountGear, mountNavigation } from './hud'
 const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!
 const playLabel=play.querySelector('span')!
 const closeTools=bindMenuTools(overlay)
@@ -25,31 +28,27 @@ async function init() {
  renderer.toneMapping=T.ACESFilmicToneMapping
  viewport.append(renderer.domElement)
  const s=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.05,100)
- s.background=new T.Color(0x2b424e);s.fog=new T.FogExp2(0x2b424e,.027)
- const ambient=new T.HemisphereLight(0x9fcbe7,0x615449,2.05);s.add(ambient)
- const key=new T.DirectionalLight(0xffe3bd,1.63);key.position.set(3,8,7);s.add(key)
- const mats={concrete:new T.MeshStandardMaterial({color:0x526368,roughness:.92}),steel:new T.MeshStandardMaterial({color:0x4a6971,metalness:.37,roughness:.66}),crate:new T.MeshStandardMaterial({color:0x947757,roughness:.82})}
- const warm=new T.MeshStandardMaterial({color:0xe8a655,emissive:0xff983b,emissiveIntensity:1.45})
- const stripe=new T.MeshStandardMaterial({color:0xa87b40,roughness:.87})
- function box(x:number,y:number,z:number,w:number,h:number,d:number,material:T.Material) {
-  const m=new T.Mesh(new T.BoxGeometry(w,h,d),material);m.position.set(x,y,z);s.add(m)
- }
- let redraw=true
- const decorativeColliders=facility.filter(b=>(b.z===landmarks.portal.z&&Math.abs(b.x)===2.88)||(b.x===landmarks.supply.x&&b.z===landmarks.supply.z)||(b.x===landmarks.relay.x&&b.z===landmarks.relay.z))
- for(const b of facility)if(!decorativeColliders.includes(b))box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+ s.background=new T.Color(0x789299);s.fog=new T.FogExp2(0x779097,.021)
+ const ambient=new T.HemisphereLight(0xcbe4f4,0x8f8072,2);s.add(ambient)
+ const key=new T.DirectionalLight(0xffdfb4,2)
+ key.position.set(-18,19,-11);key.castShadow=true
+ Object.assign(key.shadow.camera,{left:-29,right:29,top:29,bottom:-29,near:.1,far:70})
+ key.shadow.camera.updateProjectionMatrix()
+ key.shadow.mapSize.set(1024,1024)
+ key.shadow.normalBias=.025
+ s.add(key)
+ renderer.shadowMap.autoUpdate=false
+ renderer.shadowMap.type=T.PCFShadowMap
+ const yard=createYard(s)
  const scenery=stageFacility(s)
  viewport.dataset.assets='loading'
  void scenery.load.then(state=>{
-  viewport.dataset.assets=state;redraw=true
-  if(state!=='ready')for(const b of decorativeColliders)box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+  viewport.dataset.assets=state;renderer.shadowMap.needsUpdate=true
+  if(state!=='ready')yard.fallback()
  })
- for(const x of [-12,-6,6,12]){
-  for(const z of [-19.65,19.65]){box(x,3,z,1.3,.12,.1,warm);box(x,.013,z/2,.10,.025,2.4,stripe)}
- }
- for (let z=-17;z<18;z+=2.5) box(0,.015,z,.11,.028,1.1,stripe)
  const player=await createPlayer()
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
- const resize=()=>{redraw=true;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+ const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
  const soundscape=createAudio()
  let preferences=defaultSettings()
@@ -61,12 +60,13 @@ async function init() {
   const scale=Math.min(window.devicePixelRatio||1,preset.pixelRatio)
   if(scale!==renderer.getPixelRatio())renderer.setPixelRatio(scale)
   camera.fov=next.fov;camera.updateProjectionMatrix()
-  ambient.intensity=preset.ambient;key.intensity=preset.key
+  ambient.intensity=preset.ambient*.83;key.intensity=preset.key*1.9
+  renderer.shadowMap.enabled=next.quality==='high'
+  renderer.shadowMap.needsUpdate=true
   reticle.hidden=!next.crosshair
   soundscape.setVolumes(next.masterVolume/100,next.sfxVolume/100)
-  redraw=true
  })
- let lastWave=0,lastWavePhase='',lastHealth=100
+ let lastWave=0,lastWavePhase='',lastHealth=100,lastShield=25,hurtTime=0
  let held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  let range=makeRange()
  const waveStatus=document.querySelector<HTMLElement>('#wave-status')!
@@ -76,7 +76,7 @@ async function init() {
  const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
  let reported=''
  const markers=new T.Group();s.add(markers);markers.visible=false
- for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[{x:0,z:1,radius:2},0xfb8450]] as const){
+ for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[RELAY,0x53ffe0]] as const){
   const m=new T.Mesh(new T.RingGeometry(zone.radius-.09,zone.radius,32),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}))
   m.position.set(zone.x,.025,zone.z);m.rotation.x=-Math.PI/2;markers.add(m)
  }
@@ -98,46 +98,41 @@ async function init() {
    results.hidden=false;syncMenu();resultButton.focus()
   }
   const me=op?.seats[myId], credits=privateCredits??(me&&'credits' in me?Number(me.credits):0), prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
-  const objective=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS · '+(session.mode==='online'?'HOLD E TO REVIVE · ':'')+'E AT AMBER SUPPLY RING')
-  if(operationStatus.textContent!==objective)operationStatus.textContent=objective
+  const objective=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS')
+  if(operationStatus.textContent!==objective){
+   operationStatus.textContent=objective
+   operationStatus.style.setProperty('--value',(op?.phase==='extracting'?op.hold:op?.relay??0)+'%')
+  }
  }
  const soloButton=document.querySelector<HTMLButtonElement>('#solo-survival')!
  const menuButton=document.querySelector<HTMLButtonElement>('#solo-menu')!
+ const navigate=mountNavigation()
  const showGear=mountGear(document.querySelector<HTMLElement>('#gear-status')!)
  const targetMeshes=new Map<string,T.Group>()
  const creatures=new Map<string,T.Group>()
  const creatureMat=new T.MeshStandardMaterial({color:0x6e9669,roughness:.74})
  for(const t of range){
-  const accent=new T.MeshStandardMaterial({color:0x56d5c8,emissive:0x1f7d72,emissiveIntensity:.6})
+  const accent=new T.MeshBasicMaterial({color:0x67e8cc,toneMapped:false})
+  const plate=new T.MeshPhongMaterial({color:0x23333b})
   const g=new T.Group()
-  const ring=new T.Mesh(new T.TorusGeometry(.31,.078,8,16),accent)
-  const core=new T.Mesh(new T.OctahedronGeometry(.285),accent)
-  g.add(ring,core);g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
- }
- const viewModel=new T.Group(), rigs=new Map<Item,T.Group>()
- const finish=new T.MeshStandardMaterial({color:0x515c62,metalness:.38,roughness:.47})
- const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
- function piece(g:T.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:T.Material){
-  const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o)
- }
- for(const [i,item] of agents.entries()){
-  const g=new T.Group()
-  if(item==='melee'){piece(g,0,0,0,.063,.29,.062,finish);piece(g,0,.14,-.005,.108,.072,.09,vivid)}
-  else if(item==='healing'){piece(g,0,0,0,.165,.105,.144,finish);piece(g,0,.054,0,.087,.01,.028,vivid);piece(g,0,.054,0,.024,.01,.091,vivid)}
-  else{
-   const length=[.19,.37,.26,.34,.48][i]??.2
-   piece(g,0,0,-length*.25,.115,.075,length,finish);piece(g,0,.017,-length*.49,.067,.045,.12,vivid)
-   piece(g,0,-.07,.047,.061,.15,.10,finish);piece(g,0,-.05,-length*.35,.084,.037,.087,vivid)
-   if(item==='marksman')piece(g,0,.057,-.08,.055,.048,.13,finish)
+  const disc=new T.Mesh(new T.CylinderGeometry(.43,.43,.065,32),plate)
+  disc.rotation.x=Math.PI/2
+  g.add(disc)
+  for(const radius of [.075,.22,.36]){
+   const band=new T.Mesh(new T.TorusGeometry(radius,radius<.1?.064:.015,6,32),accent)
+   band.position.z=.035;g.add(band)
   }
-  rigs.set(item,g);viewModel.add(g)
+  g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
  }
- const flare=new T.Mesh(new T.OctahedronGeometry(.046),new T.MeshBasicMaterial({color:0xffc178}))
- flare.position.set(0,.019,-.38);flare.visible=false;viewModel.add(flare)
- camera.add(viewModel);s.add(camera)
+ const drawEquipment=createEquipment()
+ const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
  function applyGear(g:Gear){
   gear=g
-  if(g.health<lastHealth&&active)soundscape.cue('hurt');lastHealth=g.health
+  if(active&&(g.health<lastHealth||g.shield<lastShield)){
+   if(g.health<lastHealth)soundscape.cue('hurt')
+   hurtTime=.34
+  }
+  lastHealth=g.health;lastShield=g.shield
   if(g.effect!==ammoEffect){ammoEffect=g.effect;if(active)soundscape.gear(g)
    if(isFire(g)){recoil=.028;flash=.065}
   }
@@ -156,7 +151,7 @@ async function init() {
    if(active&&lastWavePhase==='wave'&&w.phase==='breather')soundscape.cue('clear')
    lastWave=w.wave;lastWavePhase=w.phase
   }else{lastWave=0;lastWavePhase=''}
-  const summary=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' · '+w.remaining+' REMAINING'
+  const summary=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' / 5 · '+w.remaining+' REMAINING'
   if(summary!==lastWaveText){lastWaveText=summary;waveStatus.textContent=summary}
  }
  const targetPosition=new T.Vector3(),visibleCreatures=new Set<string>(),visibleTargets=new Set<string>()
@@ -182,7 +177,7 @@ async function init() {
     continue
    }
    labels.add(t.id)
-   const m=targetMeshes.get(t.id);if(m){m.visible=t.hp>0;m.scale.setScalar(.78+.22*t.hp/80)}
+   const m=targetMeshes.get(t.id);if(m){m.visible=t.hp>0;m.rotation.y=Math.atan2(player.position().x-t.x,player.position().z-t.z)}
   }
   for(const [id,m] of targetMeshes)if(!labels.has(id))m.visible=false
   for(const [id,m] of creatures)if(!alive.has(id)){s.remove(m);creatures.delete(id)}
@@ -257,7 +252,7 @@ async function init() {
   menuButton.hidden=online.isSeated()||session.mode==='menu'||!results.hidden
  }
  function pause(){
-  redraw=true;active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
+  active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
   overlay.hidden=false;hud.hidden=true;viewport.inert=true
   closeTools()
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
@@ -268,7 +263,7 @@ async function init() {
   soundscape.reset()
   player.restore({...spawn,vy:0,grounded:false,jumpWasDown:false})
   yaw=0;pitch=0;eye=.65;range=makeRange()
-  gear=defaultGear();lastHealth=gear.health;ammoEffect=0;recoil=0;flash=0
+  gear=defaultGear();lastHealth=gear.health;lastShield=gear.shield;hurtTime=0;ammoEffect=0;recoil=0;flash=0
   for(const p of peers.values())s.remove(p.mesh)
   peers.clear();viewport.dataset.peers='{}';showTeam([],'')
   showTargets(next.mode==='menu'||next.mode==='training'?range:[])
@@ -289,7 +284,7 @@ async function init() {
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
   closeTools()
-  matchMode.textContent=online.room()?.mode??session.mode
+  matchMode.textContent=(online.room()?.mode??session.mode)==='training'?'Training yard':'Survival'
   active=true;acc=0;overlay.hidden=true;hud.hidden=false;viewport.inert=false;renderer.domElement.focus()
   const dragLook=()=>{hud.dataset.look='drag';document.querySelector('#aim-key')!.textContent='Drag'}
   try{
@@ -382,15 +377,19 @@ async function init() {
   const p=player.position()
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
+  yard.sky.position.copy(camera.position)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
   flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
-  viewModel.visible=active
-  viewModel.position.set(.215,-.205,-.38+(preferences.reducedMotion?0:recoil))
-  viewModel.rotation.x=!preferences.reducedMotion&&isReload(gear)&&gear.reloadTicks>0?-.36:0
-  flare.visible=!preferences.reducedMotion&&graphicsPresets[preferences.quality].flash&&flash>0&&tuning[gear.active].capacity>0
-  for(const [id,r] of rigs)r.visible=id===gear.active
   showGear(gear)
-  if(active||redraw){renderer.render(s,camera);redraw=false}
+  if(active){
+   navigate(p.x,p.z,yaw,shownOperation?.phase,gear.health>0)
+   hurtTime=Math.max(0,hurtTime-dt)
+   hud.classList.toggle('hurt',hurtTime>0&&!preferences.reducedMotion)
+  }
+  if(active){
+   renderer.render(s,camera)
+   drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
+  }
  })
 }
 init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';playLabel.textContent='3D unavailable'})

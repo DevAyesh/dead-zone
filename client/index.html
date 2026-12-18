@@ -12,20 +12,45 @@
 <main>
   <div id="viewport" inert aria-label="3D training yard"></div>
   <div id="hud" hidden>
-    <div class="mission">
-      <div class="tag">Foundry 07 <span id="match-mode"></span></div>
-      <div id="wave-status" aria-live="polite"></div>
-      <div id="operation-status" aria-live="polite"></div>
-    </div>
-    <div class="reticle" aria-hidden="true"></div>
-    <div class="squad">
-      <div id="live-status" aria-live="polite"></div>
+    <div class="navigation">
+      <div class="radar">
+        <canvas id="plan" width="320" height="320" role="img" aria-label="Foundry 07 floor plan"></canvas>
+        <div id="map-player"></div>
+        <span aria-hidden="true">N</span>
+      </div>
+      <div class="sector">Foundry 07</div>
       <ul id="team-status" aria-label="Teammate status" hidden></ul>
     </div>
-    <div id="gear-status" aria-live="off"></div>
-    <div id="controls"><b>WASD</b> Move <b id="aim-key">Mouse</b> Aim <b>R</b> Reload <b>1–7</b> Equip <b>Esc</b> Menu</div>
+    <div class="compass" aria-label="Compass">
+      <div id="bearings" aria-hidden="true"></div>
+      <span id="heading"></span>
+    </div>
+    <div class="mission">
+      <div class="mode">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11V5h6M15 5h6v6M3 15v5h6m6 0h6v-5"/><circle cx="12" cy="12" r="4"/></svg>
+        <span id="match-mode"></span>
+      </div>
+      <div id="wave-status" aria-live="polite"></div>
+      <div id="operation-status" aria-live="polite"></div>
+      <div id="live-status" aria-live="polite"></div>
+    </div>
+    <div id="interaction" role="status"></div>
+    <div class="reticle" aria-hidden="true"></div>
+    <div id="gear-status" aria-live="off">
+      <span class="weapon-name"></span><span class="divider"> · </span>
+      <strong class="rounds"></strong>
+      <div class="magazine" aria-hidden="true"></div>
+      <div class="vitals">
+        <span class="health"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z"/></svg><span class="divider"> · </span><span></span></span>
+        <span class="armor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 5v6q0 6 9 11 9-5 9-11V5z"/></svg><span class="divider"> · </span><span></span></span>
+      </div>
+      <span class="reload"></span>
+    </div>
+    <div id="controls">
+      <ol aria-label="Equipment"></ol>
+      <div class="keys"><b>WASD</b> Move <b id="aim-key">Mouse</b> Aim <b>R</b> Reload <b>Esc</b> Menu</div>
+    </div>
   </div>
-
   <section id="overlay" aria-label="Game menu">
     <div class="menu-scroll">
       <div class="menu">
