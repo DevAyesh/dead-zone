@@ -5,3 +5,18 @@
 #operation-status{position:absolute;top:5.7rem;left:1rem;color:#bce6ca;background:#0b1214df;padding:.45rem .65rem;font:700 .72rem monospace;max-width:min(34rem,85vw)}#operation-status:empty{display:none}
 #results{position:fixed;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);width:min(32rem,94vw);padding:2rem;background:#161f21;border:1px solid #6d807e;box-shadow:0 0 0 100vmax #0a1012b0}#results h2{font-size:2rem;line-height:1;margin:1rem 0}
 @media (max-width: 800px){#gear-status{bottom:3.5rem;right:.65rem}#controls{left:.65rem;right:.65rem;font-size:.66rem}#operation-status{max-width:86vw}}
+
+.game-settings{width:100%;margin:.25rem 0 1rem;border:1px solid #ffffff26;border-radius:4px;background:#111717}
+.game-settings summary{cursor:pointer;padding:.55rem .75rem;font-weight:700;color:#f9f5e8}
+.game-settings fieldset{margin:0;padding:.25rem .75rem .75rem;border:0;min-width:0}
+.game-settings legend{padding:0;color:#dddfd5;font-size:.78rem}
+.game-settings label{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.15rem .6rem;margin:.5rem 0}
+.game-settings input[type=range]{grid-column:1;grid-row:2;min-width:0;width:100%;margin:0}
+.game-settings .setting-value{grid-column:2;grid-row:2;font:700 .8rem monospace;min-width:3ch;text-align:end}
+.game-settings .setting-toggle{display:flex;flex-direction:row-reverse;justify-content:flex-end}
+.game-settings input[type=checkbox]{width:1rem;height:1rem;margin:0}
+.game-settings button,.game-settings select{padding:.38rem .55rem}
+.game-settings button{font-size:.8rem}
+.game-settings small{display:block;font-size:.73rem;color:#dddfd5}
+.game-settings small:empty{display:none}
+.game-settings summary:focus-visible,.game-settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}

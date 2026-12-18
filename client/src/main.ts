@@ -8,6 +8,8 @@ import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} f
 import { stageFacility } from './art'
 import { createAudio } from './audio'
 import { bindOnline } from './online'
+import { defaultSettings, graphicsPresets } from './settings'
+import { mountSettings } from './settings-panel'
 import './style.css'
 const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!, sensitivity=document.querySelector<HTMLInputElement>('#sensitivity')!
 type Session =
@@ -17,12 +19,11 @@ type Session =
 const finished=(op:OperationView|PublicOperation|undefined)=>op?.phase==='lost'||op?.phase==='extracted'
 async function init() {
  const renderer=new T.WebGLRenderer({antialias:true})
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))
  renderer.toneMapping=T.ACESFilmicToneMapping
  viewport.append(renderer.domElement)
  const s=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.05,100)
  s.background=new T.Color(0x2b424e);s.fog=new T.FogExp2(0x2b424e,.027)
- s.add(new T.HemisphereLight(0x9fcbe7,0x615449,2.05))
+ const ambient=new T.HemisphereLight(0x9fcbe7,0x615449,2.05);s.add(ambient)
  const key=new T.DirectionalLight(0xffe3bd,1.63);key.position.set(3,8,7);s.add(key)
  const mats={concrete:new T.MeshStandardMaterial({color:0x526368,roughness:.92}),steel:new T.MeshStandardMaterial({color:0x4a6971,metalness:.37,roughness:.66}),crate:new T.MeshStandardMaterial({color:0x947757,roughness:.82})}
  const warm=new T.MeshStandardMaterial({color:0xe8a655,emissive:0xff983b,emissiveIntensity:1.45})
@@ -48,6 +49,19 @@ async function init() {
  const resize=()=>{redraw=true;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
  const soundscape=createAudio()
+ let preferences=defaultSettings()
+ const reticle=hud.querySelector<HTMLElement>('.reticle')!
+ mountSettings(sensitivity,next=>{
+  preferences=next
+  const preset=graphicsPresets[next.quality]
+  const scale=Math.min(window.devicePixelRatio||1,preset.pixelRatio)
+  if(scale!==renderer.getPixelRatio())renderer.setPixelRatio(scale)
+  camera.fov=next.fov;camera.updateProjectionMatrix()
+  ambient.intensity=preset.ambient;key.intensity=preset.key
+  reticle.hidden=!next.crosshair
+  soundscape.setVolumes(next.masterVolume/100,next.sfxVolume/100)
+  redraw=true
+ })
  let lastWave=0,lastWavePhase='',lastHealth=100
  let held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  let range=makeRange()
@@ -241,7 +255,7 @@ async function init() {
   if(!hostReturn.hidden)hostReturn.focus();else document.querySelector<HTMLButtonElement>('#room-leave')!.focus()
  }
  menuButton.onclick=returnToMenu
- function look(dx:number,dy:number){const ratio=Number(sensitivity.value)*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
+ function look(dx:number,dy:number){const ratio=preferences.sensitivity*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  function enterGameplay(){
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
@@ -325,7 +339,7 @@ async function init() {
   }else acc=0
   for (const p of peers.values())p.mesh.position.lerp(p.target,Math.min(1,dt*15))
   if(active)for(const m of creatures.values())if(m.visible){
-   const phase=now*.009+(m.position.x*.85)
+   const phase=preferences.reducedMotion||!graphicsPresets[preferences.quality].decorativeMotion?0:now*.009+(m.position.x*.85)
    const left=m.getObjectByName('LeftStep'),right=m.getObjectByName('RightStep')
    if(left&&right){left.rotation.x=Math.sin(phase)*.36;right.rotation.x=-left.rotation.x}
   }
@@ -335,9 +349,9 @@ async function init() {
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
   flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
   viewModel.visible=active
-  viewModel.position.set(.215,-.205,-.38+recoil)
-  viewModel.rotation.x=isReload(gear)&&gear.reloadTicks>0?-.36:0
-  flare.visible=flash>0&&tuning[gear.active].capacity>0
+  viewModel.position.set(.215,-.205,-.38+(preferences.reducedMotion?0:recoil))
+  viewModel.rotation.x=!preferences.reducedMotion&&isReload(gear)&&gear.reloadTicks>0?-.36:0
+  flare.visible=!preferences.reducedMotion&&graphicsPresets[preferences.quality].flash&&flash>0&&tuning[gear.active].capacity>0
   for(const [id,r] of rigs)r.visible=id===gear.active
   gearStatus.textContent=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
   gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
