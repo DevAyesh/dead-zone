@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 
 const gearStatus=(page:Page)=>page.locator('#gear-status')
 
@@ -9,6 +9,18 @@ async function switchEquipment(page:Page,key:string,active:string) {
  await page.keyboard.press(key)
  await page.keyboard.press('w')
  await expect(gearStatus(page)).toHaveAttribute('data-active',active,{timeout:15000})
+}
+
+async function attachOnFailure(page:Page|undefined,testInfo:TestInfo){
+ if(!page||page.isClosed())return
+ const path=testInfo.outputPath('multiplayer-failure.png')
+ try{
+  await page.screenshot({path,timeout:5000})
+  await testInfo.attach('multiplayer-failure',{path,contentType:'image/png'})
+ }catch(error){
+  // Retain the original assertion if screenshot capture also fails.
+  console.warn('Could not capture multiplayer failure screenshot:',error)
+ }
 }
 
 async function fireAndReload(page:Page,capacity:number){
@@ -25,11 +37,13 @@ async function fireAndReload(page:Page,capacity:number){
  }finally{await page.keyboard.up('r')}
  await expect(gear).toHaveAttribute('data-ammo',String(capacity),{timeout:15000})
 }
-test('two browser sessions move over WebSocket and recover private equipment after reconnect', async ({ browser, baseURL }) => {
+test('two browser sessions move over WebSocket and recover private equipment after reconnect', async ({ browser, baseURL },testInfo) => {
  const hostCtx=await browser.newContext({baseURL,viewport:{width:640,height:400}})
  const guestCtx=await browser.newContext({baseURL,viewport:{width:640,height:400}})
+ let inspectedPage:Page|undefined
  try{
  const host=await hostCtx.newPage(),guest=await guestCtx.newPage()
+ inspectedPage=host
  const wire=[false,false]
  host.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[0]=true})
  guest.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[1]=true})
@@ -57,6 +71,7 @@ test('two browser sessions move over WebSocket and recover private equipment aft
  expect(wire).toEqual([true,true])
  await expect(gearStatus(guest)).toHaveAttribute('data-active','pistol')
  await expect(gearStatus(guest)).toHaveAttribute('data-ammo','12')
+ inspectedPage=guest
  await switchEquipment(guest,'Digit2','rifle')
  await guest.reload()
  await expect(guest.getByRole('button',{name:'Enter match'})).toBeEnabled({timeout:20000})
@@ -65,14 +80,19 @@ test('two browser sessions move over WebSocket and recover private equipment aft
  await expect(gearStatus(guest)).toHaveAttribute('data-active','rifle',{timeout:15000})
  await expect(gearStatus(guest)).toHaveAttribute('data-ammo','24')
  await expect(gearStatus(host)).toHaveAttribute('data-active','shotgun')
+ }catch(error){
+  await attachOnFailure(inspectedPage,testInfo)
+  throw error
  }finally{await Promise.all([hostCtx.close(),guestCtx.close()])}
 })
-test('four connected browser sessions share one room and retain distinct equipment',async({browser,baseURL})=>{
+test('four connected browser sessions share one room and retain distinct equipment',async({browser,baseURL},testInfo)=>{
  // Software rendering four independent scenes makes the setup slower than a two-player match.
  test.setTimeout(150000)
  const contexts=await Promise.all(Array.from({length:4},()=>browser.newContext({baseURL,viewport:{width:480,height:380}})))
+ let inspectedPage:Page|undefined
  try{
  const pages=await Promise.all(contexts.map(c=>c.newPage()))
+ inspectedPage=pages[0]
  const webSockets=new Set<Page>()
  for(const page of pages)page.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))webSockets.add(page)})
  await Promise.all(pages.map(p=>p.goto('/')))
@@ -93,6 +113,7 @@ test('four connected browser sessions share one room and retain distinct equipme
  expect(webSockets.size).toBe(4)
  const expectedGear=['rifle','smg','shotgun','marksman']
  for(const [i,page] of pages.entries()){
+  inspectedPage=page
   await switchEquipment(page,'Digit'+(i+2),expectedGear[i]!)
   await page.keyboard.press('Escape')
  }
@@ -100,5 +121,8 @@ test('four connected browser sessions share one room and retain distinct equipme
   await expect(gearStatus(page)).toHaveAttribute('data-active',expectedGear[i]!)
   await expect(gearStatus(page)).toHaveAttribute('data-ammo',['24','30','5','8'][i]!)
  }
+ }catch(error){
+  await attachOnFailure(inspectedPage,testInfo)
+  throw error
  }finally{await Promise.all(contexts.map(c=>c.close()))}
 })

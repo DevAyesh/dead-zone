@@ -31,11 +31,9 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1280, 720], [1024, 76
       expect(box.y + box.height, `${name} bottom edge`).toBeLessThanOrEqual(height)
     }
     expect(controls.x + controls.width <= gear.x || gear.y + gear.height <= controls.y).toBe(true)
-    if (width === 1366) {
-      await testInfo.attach('training-hud-1366x768', {
-        body: await page.screenshot(),
-        contentType: 'image/png'
-      })
-    }
+    const name = `training-hud-${width}x${height}`
+    const path = testInfo.outputPath(name + '.png')
+    await page.screenshot({ path })
+    await testInfo.attach(name, { path, contentType: 'image/png' })
   })
 }
