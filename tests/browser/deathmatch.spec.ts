@@ -52,3 +52,30 @@ test('public menu is deathmatch-only and two real players can score and respawn'
   }catch(e){console.warn('Deathmatch capture unavailable:',String(e))}
  }finally{await Promise.all(contexts.map(c=>c.close()))}
 })
+
+test('solo room starts an optional bot match and bots play over the server',async({page},info)=>{
+ let webSocket=false
+ page.on('websocket',s=>{if(s.url().includes('transport=websocket'))webSocket=true})
+ await page.goto('/')
+ await page.evaluate(()=>Object.defineProperty(HTMLElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
+ await page.getByLabel('Nickname').fill('Solo')
+ await page.getByRole('button',{name:'Create room'}).click()
+ await page.getByRole('button',{name:'Ready',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Start match'})).toBeDisabled()
+ await page.getByLabel('Bot opponents').selectOption('3')
+ await expect(page.locator('#room-bot-hint')).toContainText('3 bots')
+ await page.getByLabel('Bot difficulty').selectOption('veteran')
+ await page.getByRole('button',{name:'Start match'}).click()
+ await page.getByRole('button',{name:'Enter match'}).click()
+ const score=page.getByRole('table',{name:'Scoreboard'})
+ await expect(score.getByRole('row',{name:/\[BOT\]/})).toHaveCount(3)
+ await expect(page.locator('#wave-status')).toBeEmpty()
+ await expect.poll(async()=>{
+  const rows=await score.getByRole('row',{name:/\[BOT\]/}).all()
+  return (await Promise.all(rows.map(row=>row.getByRole('cell').nth(1).textContent()))).some(value=>Number(value)>0)
+ },{timeout:55000}).toBe(true)
+ expect(webSocket).toBe(true)
+ const path=info.outputPath('foundry-annex-bot-match.png')
+ await page.screenshot({path,timeout:12000})
+ await info.attach('Foundry Annex bot match',{path,contentType:'image/png'})
+})

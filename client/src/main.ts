@@ -313,7 +313,7 @@ async function init() {
   notice.textContent=session.mode==='online'
    ? matchEnded()?'Match ended.':'Match live. Opening the menu does not pause play.'
    : online.isSeated()?'Ready up to join the match.'
-   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex · 2–4 players'
+   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex · optional bots'
   play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&matchEnded()
   playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
    :online.isSeated()?'Waiting for host'

@@ -1,3 +1,4 @@
+import {botControls,createBot,type DeathmatchBot} from '../../shared/src/deathmatch-bot'
 import {createDeathmatch,addSeat,setSeatConnected,removeSeat,markElimination,tickDeathmatch,seatCanAct,seatCanTakeDamage,deathmatchView,type DeathmatchState} from '../../shared/src/deathmatch'
 import {deathmatchFacility,deathmatchSpawns} from '../../shared/src/deathmatch-map'
 import { relaySecurityView } from '../../shared/src/relay-security'
@@ -7,12 +8,12 @@ import {createOperation,tickOperation,operationView,type Operation} from '../../
 import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState} from '../../shared/src/survival'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
-import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
+import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,botCountSchema,botsForSeats,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
 import { defaultGear, applyIncoming, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
-type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt?:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean;spawnIndex:number}
-type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation;deathmatch?:DeathmatchState}
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt?:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean;spawnIndex:number;brain?:DeathmatchBot}
+type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation;deathmatch?:DeathmatchState;botCount:number;starting?:boolean}
 const FAILURE=(error:string):Reply<never>=>({ok:false,error})
 const urlOrigin=(origin:string)=>{try{return new URL(origin).origin}catch{return ''}}
 export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[], clock=Date.now, options:{allowLegacy?:boolean;defaultMode?:'training'|'deathmatch'}={}) {
@@ -29,7 +30,11 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  }})
  const isLegacy=(mode:Mode)=>mode!=='deathmatch'
  const rooms=new Map<string,State>(), affiliation=new Map<string,{room:State;member:Member}>()
- const view=(r:State):Room=>({code:r.code,phase:r.phase,host:r.host,difficulty:r.difficulty,mode:r.mode,players:[...r.members.values()].map(({id,nickname,connected,ready})=>({id,nickname,connected,ready}))})
+ const humans=(r:State)=>[...r.members.values()].filter(p=>!p.brain)
+ const clearBots=(r:State)=>{
+  for(const [id,p] of r.members)if(p.brain){p.actor.dispose();r.members.delete(id)}
+ }
+ const view=(r:State):Room=>({code:r.code,phase:r.phase,host:r.host,difficulty:r.difficulty,mode:r.mode,botCount:r.botCount,players:[...r.members.values()].map(({id,nickname,connected,ready,brain})=>({id,nickname,connected,ready,...(brain?{bot:true}:{})}))})
  const emit=(r:State)=>io.to(r.code).emit('room',view(r))
  const admission=(r:State,p:Member):Reply<Admission>=>({ok:true,data:{id:p.id,token:p.token,room:view(r)}})
  const issueEpoch=()=>randomBytes(8).toString('hex')
@@ -45,7 +50,8 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  }
  function electConnectedHost(r:State){
   if(r.members.get(r.host)?.connected)return
-  const current=[...r.members.values()].find(p=>p.connected)??r.members.get(r.host)??r.members.values().next().value
+  const people=humans(r)
+  const current=people.find(p=>p.connected)??people.find(p=>p.id===r.host)??people[0]
   if(current)r.host=current.id
  }
  function detach(socket:string){
@@ -84,7 +90,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(!s.connected||rooms.size>=64){actor.dispose();return FAILURE('Room capacity reached or connection lost.')}
     let code:string
     do{code=randomBytes(5).toString('hex').toUpperCase()}while(rooms.has(code))
-    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,targets:makeRange(),mode,survival:createSurvival(),operation:createOperation()}
+    const r:State={code,members:new Map(),host:'',difficulty:'standard',botCount:0,phase:'lobby',frame:0,targets:makeRange(),mode,survival:createSurvival(),operation:createOperation()}
     rooms.set(code,r);return await admit(s,r,nickname,actor)
    }finally{pending=false}
   })
@@ -102,7 +108,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
   })
   handler('resume',z.object({code:codeSchema,token:z.string().regex(/^[a-f0-9]{48}$/)}).strict(),async({code,token})=>{
    if(pending||affiliation.has(s.id))return FAILURE('Already in a room.')
-   const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>x.token===token)
+   const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>!x.brain&&x.token===token)
    if(!r||!p||p.offlineAt!==undefined&&clock()-p.offlineAt>=60000)return FAILURE('Your previous session has expired.')
    if(p.connected)return FAILURE('This seat is already connected.')
    p.connected=true;p.socketId=s.id;p.offlineAt=undefined;resetInput(p)
@@ -127,27 +133,55 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    if(!options.allowLegacy||!isLegacy(mode)||!isLegacy(f.room.mode))return FAILURE('This room is for Deathmatch.')
    f.room.mode=mode;emit(f.room);return {ok:true,data:undefined}
   })
-  handler('start',z.null(),()=>{
+  handler('bot-count',botCountSchema,botCount=>{
    const f=affiliation.get(s.id)
-   if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id)return FAILURE('Only the lobby host can start.')
-   if([...f.room.members.values()].some(x=>!x.connected||!x.ready))return FAILURE('Wait until everyone is connected and ready.')
-   if(f.room.mode==='deathmatch'){
-    if(f.room.members.size<2)return FAILURE('Deathmatch needs at least two players.')
-    f.room.deathmatch=createDeathmatch()
+   if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id||f.room.mode!=='deathmatch'||f.room.starting)
+    return FAILURE('Only the Deathmatch lobby host can set bots.')
+   f.room.botCount=botCount;emit(f.room);return {ok:true,data:undefined}
+  })
+  handler('start',z.null(),async()=>{
+   const f=affiliation.get(s.id)
+   if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id||f.room.starting)return FAILURE('Only the lobby host can start.')
+   const r=f.room, members=humans(r)
+   if(members.some(x=>!x.connected||!x.ready))return FAILURE('Wait until everyone is connected and ready.')
+   if(r.mode==='deathmatch'){
+    const count=botsForSeats(r.botCount,members.length)
+    if(members.length+count<2)return FAILURE('Invite another player or add a bot.')
+    r.starting=true
+    const bots:Member[]=[]
+    try{
+     for(let index=0;index<count;index++){
+      const spawnIndex=members.length+index
+      const actor=await createPlayer(deathmatchSpawns[spawnIndex],deathmatchFacility)
+      bots.push({id:'bot-'+index,nickname:['Rivet [BOT]','Cinder [BOT]','Slate [BOT]'][index],token:'',socketId:'',
+       connected:true,ready:true,actor,input:idle(),seq:0,lastInput:0,gear:defaultGear(),inputEpoch:'',
+       actions:createActionBuffer(),interactPressed:false,spawnIndex,brain:createBot(index)})
+     }
+     const current=humans(r)
+     if(rooms.get(r.code)!==r||r.host!==f.member.id||r.phase!=='lobby'||
+       current.length!==members.length||current.some(p=>!p.connected||!p.ready||!members.includes(p))){
+      for(const p of bots)p.actor.dispose()
+      return FAILURE('Lobby changed. Check everyone is ready and try again.')
+     }
+    }catch(error){for(const p of bots)p.actor.dispose();throw error}
+    finally{r.starting=false}
+    for(const p of bots)r.members.set(p.id,p)
+    r.deathmatch=createDeathmatch()
     let i=0
-    for(const p of f.room.members.values()){
-     addSeat(f.room.deathmatch,p.id,p.nickname);p.spawnIndex=i
+    for(const p of r.members.values()){
+     addSeat(r.deathmatch,p.id,p.nickname);p.spawnIndex=i
      p.actor.restore({...deathmatchSpawns[i++],vy:0,grounded:false,jumpWasDown:false});p.gear=defaultGear()
     }
    }
-   for(const p of f.room.members.values())resetInput(p)
-   f.room.phase='playing';emit(f.room);return {ok:true,data:undefined}
+   for(const p of r.members.values())resetInput(p)
+   r.phase='playing';emit(r);return {ok:true,data:undefined}
   })
   handler('lobby',z.null(),()=>{
    const f=affiliation.get(s.id)
    if(!f||f.room.host!==f.member.id||f.room.phase!=='playing')return FAILURE('Only the host can return the room to the lobby.')
    if(f.room.mode==='survival'&&!['lost','extracted'].includes(f.room.operation.phase))return FAILURE('The survival match is still running.')
    if(f.room.deathmatch?.phase==='playing')return FAILURE('Deathmatch is still running.')
+   clearBots(f.room)
    let index=0
    for(const p of f.room.members.values()){
     p.actor.restore({...f.room.mode==='deathmatch'?deathmatchSpawns[index]:{x:index===0?0:index%2?1.75:-1.75,y:1,z:13-index*.75},vy:0,grounded:false,jumpWasDown:false})
@@ -164,10 +198,10 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    try{
     affiliation.delete(s.id);r.members.delete(p.id)
     delete r.operation.players[p.id];if(r.deathmatch)removeSeat(r.deathmatch,p.id);p.actor.dispose()
-    if(r.members.size){
+    if(humans(r).length){
      electConnectedHost(r)
      emit(r)
-    }else rooms.delete(r.code)
+    }else{clearBots(r);rooms.delete(r.code)}
     await s.leave(r.code)
     return {ok:true,data:undefined}
    }finally{pending=false}
@@ -195,10 +229,11 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    for(const p of r.members.values())if(!p.connected&&p.offlineAt!==undefined&&now-p.offlineAt>=60000){
     p.actor.dispose();r.members.delete(p.id);delete r.operation.players[p.id];if(r.deathmatch)removeSeat(r.deathmatch,p.id);expired=true
    }
-   if(!r.members.size){rooms.delete(r.code);continue}
+   if(!humans(r).length){clearBots(r);rooms.delete(r.code);continue}
    if(expired){electConnectedHost(r);emit(r)}
    if(r.phase!=='playing')continue
    const dm=r.deathmatch
+   if(dm&&r.botCount>0&&!humans(r).some(p=>p.connected))continue
    if(dm)for(const id of tickDeathmatch(dm)){
     const actor=r.members.get(id)
     if(!actor)continue
@@ -211,6 +246,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     }
     actor.spawnIndex=best;actor.actor.restore({...deathmatchSpawns[best],vy:0,grounded:false,jumpWasDown:false})
     actor.gear=defaultGear();resetInput(actor)
+    if(actor.brain)actor.brain=createBot(actor.brain.index)
    }
    const targets=r.mode==='survival'?survivalTargets(r.survival):r.targets
    if(r.mode==='training')advanceRange(targets)
@@ -218,7 +254,10 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(!p.connected)continue
     const held=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
     const action=p.connected?p.actions.take():undefined
-    const i={...held,jump:false,reload:action?.kind==='reload',equip:action?.kind==='equip'?action.item:undefined}
+    const i=dm&&p.brain&&seatCanAct(dm,p.id)?botControls(p.brain,p.actor.position(),p.gear,
+      [...r.members.values()].filter(q=>q.id!==p.id&&seatCanTakeDamage(dm,q.id)).map(q=>({...q.actor.position(),id:q.id,crouch:q.input.crouch})),
+      dm.tick,r.difficulty):{...held,jump:false,reload:action?.kind==='reload',equip:action?.kind==='equip'?action.item:undefined}
+    if(p.brain)p.input=i
     p.interactPressed=action?.kind==='interact'&&p.gear.health>0
     if(dm){
      if(seatCanAct(dm,p.id)){
@@ -261,6 +300,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
      players:connected.filter(p=>!dm||p.gear.health>0).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
     }
     for(const p of connected){
+     if(p.brain)continue
      // One replaceable packet per transport. Sending a second volatile event
      // can drop it immediately after the first write marks the socket busy.
      const data:Snapshot={...world,security:r.mode==='survival'&&r.survival.security?relaySecurityView(r.survival.security,p.id):undefined,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0,inputEpoch:p.inputEpoch,actionAck:p.actions.ack}}

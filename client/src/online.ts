@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client'
-import { nicknameSchema, codeSchema } from '../../shared/src/protocol'
+import { nicknameSchema, codeSchema, botsForSeats } from '../../shared/src/protocol'
 import { type Room, type Admission, type Reply, type Snapshot, type InputPacket } from '../../shared/src/protocol'
 export type Online = { enter:(input:InputPacket)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; resetSequence:()=>boolean }
 const safeStore = {
@@ -11,6 +11,7 @@ export function bindOnline(onRoomChanged:()=>void,practice=false):Online {
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T
  const roomView=el('room-view'), message=el('room-status'), list=el('room-players'), info=el('live-status')
  const nickname=el<HTMLInputElement>('nickname'), code=el<HTMLInputElement>('room-code'), difficulty=el<HTMLSelectElement>('difficulty')
+ const bots=el<HTMLSelectElement>('room-bots'),botSkill=el<HTMLSelectElement>('bot-difficulty'),botHint=el('room-bot-hint')
  const mode=el<HTMLSelectElement>('room-mode')
  const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start'), leave=el<HTMLButtonElement>('room-leave')
  let socket:Socket|undefined, room:Room|undefined, id:string|undefined, reset=false, handle:(v:Snapshot)=>void=()=>{}
@@ -28,13 +29,21 @@ export function bindOnline(onRoomChanged:()=>void,practice=false):Online {
   ready.hidden=room.phase!=='lobby'
   ready.disabled=!socket?.connected
   ready.textContent=mine?.ready?'Not ready':'Ready'
-  start.hidden=!host||room.phase!=='lobby';start.disabled=!socket?.connected||(room.mode==='deathmatch'&&room.players.length<2)||room.players.some(p=>!p.ready||!p.connected)
+  const deathmatch=room.mode==='deathmatch',lobby=room.phase==='lobby'
+  const fill=botsForSeats(room.botCount??0,room.players.filter(p=>!p.bot).length)
+  start.hidden=!host||!lobby;start.disabled=!socket?.connected||(deathmatch&&room.players.length+fill<2)||room.players.some(p=>!p.ready||!p.connected)
+  el('deathmatch-room-options').hidden=!deathmatch||!lobby
+  el('bot-skill-option').hidden=fill===0
+  bots.disabled=botSkill.disabled=!host||!lobby||!socket?.connected
+  bots.value=String(room.botCount??0);botSkill.value=room.difficulty
+  botHint.hidden=!deathmatch||!lobby
+  botHint.textContent=fill?`${fill} bot${fill===1?'':'s'} will join at start. Friends get the open seats first.`:'Invite a friend or add a bot to play on your own.'
   el('legacy-room-options').hidden=room.mode==='deathmatch'
   difficulty.disabled=!host||room.phase!=='lobby'||!socket?.connected
   difficulty.value=room.difficulty;mode.value=room.mode;mode.disabled=difficulty.disabled
   list.replaceChildren(...room.players.map(p=>{
    const item=document.createElement('li')
-   item.textContent=p.nickname+(p.id===room!.host?' · host':'')+(p.connected?(p.ready?' · ready':' · not ready'):' · offline')
+   item.textContent=p.nickname+(p.id===room!.host?' · host':'')+(p.bot?'':p.connected?(p.ready?' · ready':' · not ready'):' · offline')
    return item
   }))
   onRoomChanged()
@@ -141,6 +150,8 @@ export function bindOnline(onRoomChanged:()=>void,practice=false):Online {
   const mine=room?.players.find(p=>p.id===id)
   const r=await ack('ready',!mine?.ready);if(!r.ok)message.textContent=r.error
  }
+ bots.onchange=async()=>{const r=await ack('bot-count',Number(bots.value));if(!r.ok){message.textContent=r.error;draw()}}
+ botSkill.onchange=async()=>{const r=await ack('difficulty',botSkill.value);if(!r.ok){message.textContent=r.error;draw()}}
  difficulty.onchange=async()=>{const r=await ack('difficulty',difficulty.value);if(!r.ok)message.textContent=r.error}
  mode.onchange=async()=>{const r=await ack('mode',mode.value);if(!r.ok)message.textContent=r.error}
  leave.onclick=async()=>{

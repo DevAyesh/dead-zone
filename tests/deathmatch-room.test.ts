@@ -54,3 +54,38 @@ it('real sockets play deathmatch, share scores, and respawn by server rules',asy
   await roomserver.close()
  }
 },25000)
+
+it('accepts bots only from the host and gives humans priority for all four seats',async()=>{
+ const http=createServer(),origin='http://localhost:5173', server=setupRooms(http,[origin])
+ const clients:Socket[]=[]
+ try{
+  await new Promise<void>(resolve=>http.listen(0,'127.0.0.1',resolve))
+  const addr=http.address()
+  if(!addr||typeof addr==='string')throw Error('Test server did not bind')
+  for(let n=0;n<4;n++){
+   const s=io('http://127.0.0.1:'+addr.port,{transports:['websocket'],reconnection:false,forceNew:true,extraHeaders:{Origin:origin}})
+   clients.push(s);await new Promise<void>((r,j)=>{s.once('connect',r);s.once('connect_error',j)})
+  }
+  const [host,guest,...others]=clients
+  const ack=<T>(s:Socket,event:string,value:unknown)=>
+   new Promise<Reply<T>>((r,j)=>s.timeout(3000).emit(event,value,(e:Error|null,reply:Reply<T>)=>e?j(e):r(reply)))
+  const created=await ack<Admission>(host,'create',{nickname:'Host'})
+  if(!created.ok)throw Error(created.error)
+  expect(created.data.room.botCount).toBe(0)
+  const {code}=created.data.room
+  expect((await ack(host,'bot-count',4)).ok).toBe(false)
+  expect((await ack(host,'bot-count',3)).ok).toBe(true)
+  for(const [index,client] of [guest,...others].entries())expect((await ack(client,'join',{code,nickname:'Guest '+index})).ok).toBe(true)
+  expect((await ack(guest,'bot-count',0)).ok).toBe(false)
+  for(const s of clients)expect((await ack(s,'ready',true)).ok).toBe(true)
+  const snapshot=new Promise<Snapshot>(resolve=>host.once('snapshot',resolve))
+  expect((await ack(host,'start',null)).ok).toBe(true)
+  expect((await snapshot).deathmatch?.rows).toHaveLength(4)
+  expect((await ack(host,'bot-count',0)).ok).toBe(false)
+  expect((await ack(guest,'leave',null)).ok).toBe(true)
+  expect((await ack(guest,'resume',{code,token:'0'.repeat(48)})).ok).toBe(false)
+ }finally{
+  for(const s of clients)s.disconnect()
+  await server.close()
+ }
+},20000)

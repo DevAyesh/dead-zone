@@ -85,3 +85,7 @@ respawn selection reduce immediate repeat eliminations. The UI shows the timer,
 scoreboard and respawn state. No zombies, waves, loot circle or battle royale
 appear in normal matches. Earlier relay notes are historical,
 and the associated code remains available only to regression fixtures.
+
+### Optional arena bots
+
+Bots are explicitly labeled and off unless selected by the host. They patrol with the arena collision grid, track only visible opponents, lose the shot when line of sight breaks, and search the last seen position briefly. Recruit, Standard and Veteran tune reaction delay, turn speed and aiming error. These are local server rules, not a paid AI service. No zombie waves are restored.

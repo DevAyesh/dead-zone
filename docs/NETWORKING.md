@@ -49,7 +49,7 @@ opens extraction. A team can still lose the relay or be wiped out. The host can 
 
 ## Current public mode: Deathmatch
 
-A normal room admits 2–4 players and only offers Foundry Annex free-for-all.
+A normal room offers Foundry Annex free-for-all. At least one human and at least two total seats are required. The host can set 0–3 bots and a difficulty while in the lobby; connected humans have priority for the four seats. Bots are created only at match start, use no socket or rejoin credential, cannot be elected host, and are freed on lobby return or room deletion. A bot match pauses while all human players are disconnected, subject to the normal reconnect expiry. Bot inputs use the same simulated movement, gear, collision, score and respawn rules as humans; only human sockets receive private equipment snapshots.
 The host starts after everyone is ready. Player movement, obstacle collisions,
 hits, damage, score, elapsed time, respawns and the result are server-owned.
 Personalized snapshots carry a common scoreboard and each recipient's own

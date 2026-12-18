@@ -75,3 +75,11 @@ fixtures, independent browser contexts, and human playtests are separate
 evidence levels. Reproduce the local restart soak with
 `node --import tsx scripts/soak.mjs`; it binds to loopback and starts four
 independent WebSocket clients, not rendering clients.
+
+### Optional Deathmatch bots: regression checks
+
+- [ ] Create a room as the only human; with bots Off, Ready must not enable Start.
+- [ ] Set 3 bots and choose Veteran, then start. Enter match must show three labeled bots, a normal Deathmatch timer, and no wave HUD.
+- [ ] Invite friends before starting and confirm the server fills only the remaining seats. A guest cannot change the bot count.
+- [ ] Watch for bots navigating around cover, taking a moment to react, and losing their shot behind a wall. Run `npm test -- tests/deathmatch-bot.test.ts` for deterministic reaction, line of sight, reload, and arena navigation checks.
+- [ ] Check that bot eliminations count on the scoreboard and that bot matches do not alter a friends-only room. Keep four-human remote performance and physical-device playtesting separate from local automation.

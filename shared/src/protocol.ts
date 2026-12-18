@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { agents, type Gear, type Target } from './combat'
 export const SIM_STEP = 1/30
 export const CAPACITY = 4
+export const botCountSchema=z.number().int().min(0).max(CAPACITY-1)
+export const botsForSeats=(requested:number,humans:number)=>Math.min(requested,Math.max(0,CAPACITY-humans))
 export const codeSchema = z.string().trim().toUpperCase().regex(/^[A-F0-9]{10}$/)
 export const nicknameSchema = z.string().trim().min(1).max(22).regex(/^[\p{L}\p{N} _.-]+$/u)
 export const modeSchema=z.enum(['training','survival','deathmatch'])
@@ -33,8 +35,8 @@ export const inputPacketSchema=controlsSchema.extend({
 export type InputPacket=z.infer<typeof inputPacketSchema>
 export type Difficulty = z.infer<typeof difficultySchema>
 export type PhysicsState = {x:number;y:number;z:number;vy:number;grounded:boolean;jumpWasDown:boolean}
-export type PlayerSummary = {id:string;nickname:string;connected:boolean;ready:boolean}
-export type Room = {code:string;phase:'lobby'|'playing';host:string;difficulty:Difficulty;mode:Mode;players:PlayerSummary[]}
+export type PlayerSummary = {id:string;nickname:string;connected:boolean;ready:boolean;bot?:boolean}
+export type Room = {code:string;phase:'lobby'|'playing';host:string;difficulty:Difficulty;mode:Mode;botCount:number;players:PlayerSummary[]}
 export type PublicOperation = Omit<OperationView,'seats'> & { seats: Record<string,{down:number;dead:boolean}> }
 export type Teammate = Pick<PlayerSummary,'id'|'nickname'|'connected'> & {health:number;armor:number;downed:boolean;revive:number;eliminated:boolean}
 export type Snapshot = {frame:number; team:Teammate[]; targets:Target[];wave?:WaveView;security?:RelaySecurityView;deathmatch?:DeathmatchView;operation?:PublicOperation; you:{id:string;gear:Gear;credits:number;inputEpoch:string;actionAck:number}; players:Array<{id:string;state:PhysicsState;yaw:number;seq:number}>}

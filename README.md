@@ -1,8 +1,8 @@
 # Project Deadzone
 
-An original desktop-browser **free-for-all deathmatch** set in **Foundry Annex**. Create a private room for 2–4 players, explore a 60 × 64 m industrial arena with two walk-through buildings, and play until a player reaches 10 eliminations or the five-minute timer expires.
+An original desktop-browser **free-for-all deathmatch** set in **Foundry Annex**. Create a private room with up to four humans or bots, explore a 60 × 64 m industrial arena with two walk-through buildings, and play until a player reaches 10 eliminations or the five-minute timer expires.
 
-**Status: playable prototype.** This is PvP, not battle royale: eliminated players return after a short respawn. No zombie waves, solo survival, or public server in the normal game. Touch controls and cross-network performance are not yet verified.
+**Status: playable prototype.** This is arena Deathmatch, not battle royale: eliminated players return after a short respawn. No zombie waves, solo survival, or public server in the normal game. Touch controls and cross-network performance are not yet verified.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Open `http://127.0.0.1:5173` once both the client and backend are running.
 
-### Play with another browser on the same computer
+### Play against bots or invite friends
 
 1. Keep the client running and start the backend in a second terminal:
 
@@ -23,8 +23,8 @@ Open `http://127.0.0.1:5173` once both the client and backend are running.
    npm run server
    ```
 
-2. Check `http://127.0.0.1:4100/health`. Then open the game in two separate browser profiles or one regular and one private window.
-3. Enter nicknames. Create a private room in one browser and join using its code in the other.
+2. Check `http://127.0.0.1:4100/health`. Open the game in a desktop browser and create a private room.
+3. For solo or mixed play, select **1–3 Bot opponents** and a **Bot difficulty**. Bots fill only unused seats when you start, so you can still invite friends using the room code. With bots **Off** (the default), at least two humans are required.
 4. Ready up and select **Start match** as host. Each player selects **Enter match**. The scoreboard shows eliminations and deaths. Refreshing the same tab can restore its seat within 60 seconds.
 
 The local client forwards WebSockets to port 4100. For a separately hosted client, copy the settings you need from [client/.env.example](client/.env.example) and [server/.env.example](server/.env.example). Set `VITE_SERVER_URL` before building the client and allow its exact origin on the backend. See the [networking and remote test guide](docs/NETWORKING.md). This localhost setup does not expose the game to friends on another network.
