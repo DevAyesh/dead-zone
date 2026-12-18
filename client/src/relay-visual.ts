@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import type { RelaySecurityView } from '../../shared/src/relay-security'
+import { SECURITY_ALERT_TICKS,type RelaySecurityView } from '../../shared/src/relay-security'
 
 type Cue='security-alert'|'security-release'
 const base=import.meta.env.BASE_URL+'relay/'
@@ -9,7 +9,10 @@ export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:C
  const root=new T.Group();root.visible=false;scene.add(root)
  const weapon=new T.Group();root.add(weapon)
  let model:T.Object3D|undefined,mixer:T.AnimationMixer|undefined,action:T.AnimationAction|undefined
- let wrist:T.Object3D|undefined,current:RelaySecurityView|undefined,played='',lastShot=0,rel=0
+ let wrist:T.Object3D|undefined,current:RelaySecurityView|undefined,played='',lastShot=0,rel=0,notice=0,fired=false
+ const label=document.createElement('span');label.className='security-label'
+ const meter=document.createElement('span');meter.className='security-meter';meter.setAttribute('aria-hidden','true')
+ status.append(label,meter)
  const actions=new Map<string,T.AnimationAction>()
  const grip=new T.Vector3()
  const spark=new T.Mesh(new T.OctahedronGeometry(.09),new T.MeshBasicMaterial({color:0xffca7e}))
@@ -48,27 +51,32 @@ export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:C
   })
  }
  function show(view:RelaySecurityView|undefined,audible:boolean){
-  if(!view){root.visible=false;spark.visible=false;weapon.visible=false;current=undefined;lastShot=0;rel=0;delete status.dataset.phase;delete status.dataset.shot;status.hidden=true;return}
+  if(!view){root.visible=false;spark.visible=false;weapon.visible=false;current=undefined;lastShot=0;rel=0;notice=0;fired=false;delete status.dataset.focus;delete status.dataset.phase;delete status.dataset.shot;status.hidden=true;return}
   load()
   const previous=current
   root.visible=true;root.position.set(view.x,0,view.z);weapon.visible=view.phase!=='offline'
   if(!previous)root.rotation.y=view.yaw
-  if(view.phase==='warning'&&previous?.phase!=='warning'&&audible)cue('security-alert')
+  if(view.phase==='warning'&&view.focused&&previous?.phase!=='warning'&&audible)cue('security-alert')
+  if(view.phase==='recover'&&previous?.phase==='warning'){notice=.75;fired=!!view.shot}
+  if(view.phase==='warning')meter.style.setProperty('--charge',String(1-view.warning/SECURITY_ALERT_TICKS))
   if(view.shot&&view.shot.id>lastShot){
    lastShot=view.shot.id
    // First snapshot after joining is a baseline, never replay its old cue.
    if(previous){rel=.23;if(audible)cue('security-release');status.dataset.shot=String(lastShot)}
   }
-  current=view;status.dataset.phase=view.phase
+  current=view;status.dataset.phase=view.phase;status.dataset.focus=String(view.focused)
  }
  function frame(dt:number,reducedMotion:boolean){
   if(!current)return
   const phase=current.phase
   const turn=Math.atan2(Math.sin(current.yaw-root.rotation.y),Math.cos(current.yaw-root.rotation.y))
   root.rotation.y+=turn*Math.min(1,dt*13)
-  const label=phase==='warning'?'RELAY SECURITY · WARNING':rel>0?'RELAY SECURITY · FIRED':''
-  status.hidden=!label
-  if(status.textContent!==label)status.textContent=label
+  const text=phase==='warning'?(current.focused?'GUARD AIMING AT YOU':'GUARD AIMING AT TEAMMATE'):
+   (phase==='recover'&&notice>0?(fired||rel>0?'GUARD FIRED':'GUARD LOST SIGHT'):'')
+  status.hidden=!text
+  meter.hidden=phase!=='warning'
+  if(label.textContent!==text)label.textContent=text
+  notice=Math.max(0,notice-dt)
   const name=phase==='offline'?'Death':rel>0?'Gun_Shoot':phase==='warning'?'Idle_Gun_Pointing':'Idle_Gun'
   if(name!==played){
    played=name;const next=actions.get(name)

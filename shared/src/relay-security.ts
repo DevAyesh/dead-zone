@@ -10,7 +10,7 @@ type Phase = 'idle'|'warning'|'recover'|'offline'
 type Player = {id:string;x:number;z:number;gear:Gear}
 export type RelayShot = {id:number; x:number; z:number}
 export type RelaySecurityView = {
- x:number;z:number;hp:number;yaw:number;phase:Phase;warning:number;shot?:RelayShot
+ x:number;z:number;hp:number;yaw:number;phase:Phase;warning:number;focused:boolean;shot?:RelayShot
 }
 
 export type RelaySecurity = {
@@ -22,9 +22,9 @@ export function createRelaySecurity():RelaySecurity {
  return {body:{id:'relay-security',...CENTER,hp:58,reset:0},phase:'idle',left:0,yaw:0,nextId:1,shotLife:0}
 }
 
-export function relaySecurityView(s:RelaySecurity):RelaySecurityView {
+export function relaySecurityView(s:RelaySecurity,viewer:string):RelaySecurityView {
  return {x:s.body.x,z:s.body.z,hp:s.body.hp,yaw:s.yaw,phase:s.phase,
-  warning:s.phase==='warning'?s.left:0,shot:s.shot}
+  warning:s.phase==='warning'?s.left:0,focused:s.phase==='warning'&&s.marked===viewer,shot:s.shot}
 }
 
 export function tickRelaySecurity(s:RelaySecurity,players:readonly Player[],difficulty:keyof typeof strength) {

@@ -450,3 +450,7 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 #security-status { margin-top:.3rem; padding:.36rem .56rem; background:var(--readout); color:#ffcd8b; border-right:2px solid #ffcd8b; font-weight:700; font-size:clamp(.7rem, 1.1vw, .92rem); letter-spacing:.07em }
 #security-status[hidden] { display:none }
 @media (min-width: 1001px) and (min-height: 680px) { #team-status, #live-status { font-size: max(13px, .78em) } }
+#security-status[data-focus="true"] { border-color:#ffcf91; box-shadow:inset 0 0 0 1px #ffcf9144 }
+.security-meter { display:block; position:relative; height:3px; margin-top:.33rem; background:#88807066 }
+.security-meter::after { content:''; position:absolute; inset:0; background:#ffcf91; transform-origin:left; transform:scaleX(var(--charge,0)) }
+.security-meter[hidden] { display:none }

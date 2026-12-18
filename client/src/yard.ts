@@ -115,7 +115,16 @@ export function createYard(scene: T.Scene) {
       c.lineTo(x+.17,8.4); c.lineTo(x-.17,8.4); c.lineTo(x-.17,7.55)
       c.lineTo(x-.5,7.55); c.fill()
     }
+    // Scuffed bay edges and short caution stripes guide the eye without
+    // duplicating the bright gameplay ring at the relay.
     c.strokeStyle='#172023b8';c.lineWidth=.035;c.strokeRect(-2.5,-1.4,5,4.8)
+    c.strokeStyle='#d5ac69a3';c.lineWidth=.045
+    for(const x of [-2.34,2.34]){
+      c.beginPath();c.moveTo(x,-1.21);c.lineTo(x,3.18);c.stroke()
+      c.save();c.translate(x,3.07);c.fillStyle='#d5ac697b'
+      for(let i=0;i<4;i++){c.fillRect(-.19,-i*.19,.39,.065)}
+      c.restore()
+    }
     c.globalCompositeOperation='destination-out'
     for(let i=0; i<20000; i++) c.fillRect(((i*973)%1000-500)*.014, ((i*i*13+i)%1999-1000)*.02, .013*(1+i%5), .02)
     c.globalCompositeOperation='source-over'

@@ -213,7 +213,9 @@ async function init() {
   syncMenu()
  })
  online.onSnapshot(v=>{
-  if(online.resetSequence()||inputEpoch!==v.you.inputEpoch)resetNetworkInput(v.you.inputEpoch)
+  if(online.resetSequence()||inputEpoch!==v.you.inputEpoch){
+   resetNetworkInput(v.you.inputEpoch);security.show(undefined,false)
+  }
   pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
   security.show(v.security,active)
   applyGear(v.you.gear);showTeam(v.team,v.you.id)
@@ -357,7 +359,7 @@ async function init() {
       const party=[{id:'solo',...player.position(),gear,interact:combat.interact,interactPressed:action?.kind==='interact'}]
       if(!finished(shownOperation)){tickSurvival(wave,party,difficulty);tickOperation(operation,wave,party)}
       showOperation(operationView(operation),'solo')
-      security.show(wave.security?relaySecurityView(wave.security):undefined,active)
+      security.show(wave.security?relaySecurityView(wave.security,'solo'):undefined,active)
       showTargets(wave.enemies);showWave(waveView(wave))
      }else showTargets(targets)
      applyGear(gear)

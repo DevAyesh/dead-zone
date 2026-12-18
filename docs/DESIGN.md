@@ -67,3 +67,9 @@ The guard's render and HUD consume the same snapshot state in co-op; shot IDs
 deduplicate effects and a late join does not replay the most recent shot.
 Limit the first art change to the relay floor, one guard, one muted fictional
 prop, and local HUD readout backgrounds. Leave geometry and collision unchanged.
+
+The warning distinguishes the targeted player from teammates. Its charge bar
+shows the server's remaining alert time without reading numbers aloud.
+Teammates don't receive the targeted player's private cue. Rejoining resets
+the client's presentation baseline so the last shot isn't replayed. Cosmetic
+relay apron markings do not change the collision or the objective ring.

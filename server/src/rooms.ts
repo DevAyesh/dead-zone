@@ -205,7 +205,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     const operation=privateOperation&&{...privateOperation,seats:Object.fromEntries(
      Object.entries(privateOperation.seats).map(([id,{down,dead}])=>[id,{down,dead}]),
     )}
-    const world:Omit<Snapshot,'you'>={
+    const world:Omit<Snapshot,'you'|'security'>={
      frame:r.frame,
      team:[...r.members.values()].map(p=>{
       const seat=operation?.seats[p.id]
@@ -214,13 +214,13 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
      }),
      targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
      wave:r.mode==='survival'?waveView(r.survival):undefined,
-     security:r.mode==='survival'&&r.survival.security?relaySecurityView(r.survival.security):undefined,operation,
+     operation,
      players:connected.map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
     }
     for(const p of connected){
      // One replaceable packet per transport. Sending a second volatile event
      // can drop it immediately after the first write marks the socket busy.
-     const data:Snapshot={...world,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0,inputEpoch:p.inputEpoch,actionAck:p.actions.ack}}
+     const data:Snapshot={...world,security:r.mode==='survival'&&r.survival.security?relaySecurityView(r.survival.security,p.id):undefined,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0,inputEpoch:p.inputEpoch,actionAck:p.actions.ack}}
      io.sockets.sockets.get(p.socketId)?.volatile.emit('snapshot',data)
     }
    }
