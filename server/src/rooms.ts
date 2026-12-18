@@ -1,0 +1,143 @@
+import { randomBytes } from 'node:crypto'
+import { Server, type Socket } from 'socket.io'
+import { z } from 'zod'
+import { codeSchema,nicknameSchema,difficultySchema,controlsSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
+import { createPlayer } from '../../shared/src/physics'
+type Actor = Awaited<ReturnType<typeof createPlayer>>
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number}
+type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number}
+const FAILURE=(error:string):Reply<never>=>({ok:false,error})
+const authority = new Map<string,{until:number;count:number}>()
+const urlOrigin=(origin:string)=>{try{return new URL(origin).origin}catch{return ''}}
+export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[]) {
+ const accepted=new Set(origins.map(urlOrigin).filter(Boolean))
+ const io=new Server(http,{transports:['websocket'],maxHttpBufferSize:8192,allowRequest:(req,cb)=>{
+  const origin=req.headers.origin
+  if(!origin||!accepted.has(origin)){cb('Origin not permitted',false);return}
+  const addr=req.socket.remoteAddress??'local',now=Date.now()
+  const prev=authority.get(addr)
+  const e=prev&&prev.until>now?prev:{until:now+10000,count:0}
+  if(authority.size>2048&&!prev){cb('Too many sessions',false);return}
+  e.count++;authority.set(addr,e);cb(e.count<=48?null:'Too many connections',e.count<=48)
+ }})
+ const rooms=new Map<string,State>(), affiliation=new Map<string,{room:State;member:Member}>()
+ const view=(r:State):Room=>({code:r.code,phase:r.phase,host:r.host,difficulty:r.difficulty,players:[...r.members.values()].map(({id,nickname,connected,ready})=>({id,nickname,connected,ready}))})
+ const emit=(r:State)=>io.to(r.code).emit('room',view(r))
+ const admission=(r:State,p:Member):Reply<Admission>=>({ok:true,data:{id:p.id,token:p.token,room:view(r)}})
+ const connectedCount=()=>io.engine.clientsCount
+ const admit=async(s:Socket,r:State,nickname:string,actor:Actor)=>{
+  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0}
+  r.members.set(p.id,p);if(!r.host)r.host=p.id
+  affiliation.set(s.id,{room:r,member:p})
+  await s.join(r.code)
+  if(!s.connected){detach(s.id);return FAILURE('Session disconnected. Try again.')}
+  emit(r);return admission(r,p)
+ }
+ function detach(socket:string){
+  const f=affiliation.get(socket);if(!f)return
+  affiliation.delete(socket)
+  const {room:r,member:m}=f
+  m.connected=false;m.offlineAt=Date.now();m.lastInput=0;m.ready=false
+  if(![...r.members.values()].some(p=>p.connected))r.emptyAt=Date.now()
+  emit(r)
+ }
+ io.on('connection',s=>{
+  if(connectedCount()>128){s.disconnect();return}
+  let pending=false, windowAt=Date.now(), events=0, inputWindow=Date.now(), inputs=0, floods=0
+  const limited=()=>{
+   const now=Date.now()
+   if(now-windowAt>5000){windowAt=now;events=0}
+   return ++events<=24
+  }
+  const handler=<I,O>(name:string,schema:z.ZodType<I>,fn:(i:I)=>Reply<O>|Promise<Reply<O>>)=>{
+   s.on(name,(raw:unknown,cb:unknown)=>{
+    if(typeof cb!=='function')return
+    const reply=cb as (value:Reply<O>)=>void
+    if(!limited()){reply(FAILURE('Too many requests. Try again shortly.'));return}
+    const v=schema.safeParse(raw)
+    if(!v.success){reply(FAILURE('Invalid request.'));return}
+    Promise.resolve().then(()=>fn(v.data)).then(reply,()=>reply(FAILURE('Request could not be completed.')))
+   })
+  }
+  handler('create',z.object({nickname:nicknameSchema}).strict(),async({nickname})=>{
+   if(pending||affiliation.has(s.id)||rooms.size>=64)return FAILURE('Cannot create another room.')
+   pending=true
+   try{
+    const actor=await createPlayer()
+    if(!s.connected||rooms.size>=64){actor.dispose();return FAILURE('Room capacity reached or connection lost.')}
+    let code:string
+    do{code=randomBytes(5).toString('hex').toUpperCase()}while(rooms.has(code))
+    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,emptyAt:0}
+    rooms.set(code,r);return await admit(s,r,nickname,actor)
+   }finally{pending=false}
+  })
+  handler('join',z.object({nickname:nicknameSchema,code:codeSchema}).strict(),async({nickname,code})=>{
+   if(pending||affiliation.has(s.id))return FAILURE('Leave your current room first.')
+   const r=rooms.get(code)
+   if(!r||r.phase!=='lobby'||r.members.size>=CAPACITY)return FAILURE('Room unavailable or full.')
+   pending=true
+   try{
+    const offset=(r.members.size%2?1:-1)*(1.7+Math.floor(r.members.size/2)*.65)
+    const actor=await createPlayer({x:offset,y:1,z:13-1.2*Math.floor(r.members.size/2)})
+    if(!s.connected||rooms.get(code)!==r||r.members.size>=CAPACITY||(r.phase as Room['phase'])!=='lobby'){actor.dispose();return FAILURE('Room unavailable or full.')}
+    return await admit(s,r,nickname,actor)
+   }finally{pending=false}
+  })
+  handler('resume',z.object({code:codeSchema,token:z.string().regex(/^[a-f0-9]{48}$/)}).strict(),async({code,token})=>{
+   if(pending||affiliation.has(s.id))return FAILURE('Already in a room.')
+   const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>x.token===token)
+   if(!r||!p||p.connected||Date.now()-p.offlineAt>60000)return FAILURE('Your previous session has expired.')
+   p.connected=true;p.socketId=s.id;p.lastInput=0;p.input=idle();p.seq=0;r.emptyAt=0
+   affiliation.set(s.id,{room:r,member:p});await s.join(r.code)
+   emit(r);return admission(r,p)
+  })
+  handler('ready',z.boolean(),ready=>{
+   const f=affiliation.get(s.id)
+   if(!f||f.room.phase!=='lobby')return FAILURE('Not in a lobby.')
+   f.member.ready=ready;emit(f.room);return {ok:true,data:undefined}
+  })
+  handler('difficulty',difficultySchema,difficulty=>{
+   const f=affiliation.get(s.id)
+   if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id)return FAILURE('Only the lobby host can choose difficulty.')
+   f.room.difficulty=difficulty;emit(f.room);return {ok:true,data:undefined}
+  })
+  handler('start',z.null(),()=>{
+   const f=affiliation.get(s.id)
+   if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id)return FAILURE('Only the lobby host can start.')
+   if([...f.room.members.values()].some(x=>!x.connected||!x.ready))return FAILURE('Wait until everyone is connected and ready.')
+   f.room.phase='playing';emit(f.room);return {ok:true,data:undefined}
+  })
+  handler('ping-ms',z.null(),()=>({ok:true,data:undefined}))
+  s.on('input',(raw:unknown)=>{
+   const f=affiliation.get(s.id)
+   if(!f||f.room.phase!=='playing')return
+   const now=Date.now()
+   if(now-inputWindow>1000){inputWindow=now;inputs=0;floods=0}
+   if(++inputs>75){if(++floods>50)s.disconnect();return}
+   const v=controlsSchema.safeParse(raw)
+   if(!v.success||v.data.seq<=f.member.input.seq)return
+   f.member.input=v.data;f.member.lastInput=now
+  })
+  s.on('disconnect',()=>detach(s.id))
+ })
+ const timer=setInterval(()=>{
+  const now=Date.now()
+  for(const [id,e] of authority)if(e.until<now)authority.delete(id)
+  for(const r of rooms.values()){
+   for(const p of r.members.values())if(!p.connected&&p.offlineAt&&now-p.offlineAt>60000){p.actor.dispose();r.members.delete(p.id)}
+   if(!r.members.size){rooms.delete(r.code);continue}
+   if(!r.members.has(r.host)){r.host=r.members.keys().next().value!;emit(r)}
+   if(r.phase!=='playing')continue
+   for(const p of r.members.values()){
+    const i=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
+    p.actor.tick(i,SIM_STEP);p.seq=p.input.seq
+   }
+   if(++r.frame%2===0){
+    const data:Snapshot={frame:r.frame,players:[...r.members.values()].filter(x=>x.connected).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq}))}
+    io.to(r.code).volatile.emit('snapshot',data)
+   }
+  }
+ },1000*SIM_STEP)
+ timer.unref()
+ return {io,close(){clearInterval(timer);for(const r of rooms.values())for(const p of r.members.values())p.actor.dispose();rooms.clear();return io.close()}}
+}

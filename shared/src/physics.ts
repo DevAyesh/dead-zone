@@ -1,11 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { facility, spawn, movementVector, type MovementInput } from '../../shared/src/facility'
+import { facility, spawn, movementVector, type MovementInput } from './facility'
+import type { PhysicsState } from './protocol'
 let ready: Promise<void> | undefined
-export async function createPlayer() {
+export async function createPlayer(start=spawn) {
  await (ready ??= RAPIER.init())
  const world = new RAPIER.World({x:0,y:-18,z:0})
  for (const box of facility) world.createCollider(RAPIER.ColliderDesc.cuboid(box.w/2,box.h/2,box.d/2).setTranslation(box.x,box.y,box.z))
- const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x,spawn.y,spawn.z))
+ const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x,start.y,start.z))
  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(.51,.31),body)
  const controller = world.createCharacterController(.025)
  controller.enableSnapToGround(.15)
@@ -13,6 +14,8 @@ export async function createPlayer() {
  world.step()
  return {
   position: () => body.translation(),
+  state():PhysicsState { const p=body.translation();return {x:p.x,y:p.y,z:p.z,vy,grounded,jumpWasDown} },
+  restore(p:PhysicsState) { body.setTranslation(p,true);body.setNextKinematicTranslation(p);vy=p.vy;grounded=p.grounded;jumpWasDown=p.jumpWasDown;world.step() },
   grounded: () => grounded,
   tick(i: MovementInput, dt: number) {
    if (i.jump && !jumpWasDown && grounded && !i.crouch) vy=6.1

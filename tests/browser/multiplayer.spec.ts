@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test'
+test('two independent browsers join, move over WebSocket, and reconnect', async ({ browser, baseURL }) => {
+ const hostCtx=await browser.newContext({baseURL,viewport:{width:640,height:400}})
+ const guestCtx=await browser.newContext({baseURL,viewport:{width:640,height:400}})
+ try{
+ const host=await hostCtx.newPage(),guest=await guestCtx.newPage()
+ const wire=[false,false]
+ host.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[0]=true})
+ guest.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[1]=true})
+ await Promise.all([host.goto('/'),guest.goto('/')])
+ await host.getByLabel('Nickname').fill('Host')
+ await host.getByRole('button',{name:'Create room'}).click()
+ const title=host.locator('#room-title')
+ await expect(title).toHaveText(/Room [A-F0-9]{10}/)
+ const code=await title.getAttribute('data-code')
+ await guest.getByLabel('Nickname').fill('Scout')
+ await guest.getByLabel('Room code').fill(code!)
+ await guest.getByRole('button',{name:'Join room'}).click()
+ await expect(host.locator('#room-players')).toContainText('Scout')
+ await Promise.all([host.getByRole('button',{name:'Ready',exact:true}).click(),guest.getByRole('button',{name:'Ready',exact:true}).click()])
+ await host.getByRole('button',{name:'Start match'}).click()
+ await expect(guest.getByRole('button',{name:'Enter match'})).toBeEnabled({timeout:20000})
+ const peerData=guest.locator('#viewport')
+ const remoteZ=async()=>Number(Object.values(JSON.parse((await peerData.getAttribute('data-peers'))??'{}'))[0]??NaN)
+ await expect.poll(remoteZ,{timeout:10000}).toBeCloseTo(13,0)
+ await host.getByRole('button',{name:'Enter match'}).click()
+ await host.keyboard.down('w')
+ try {await expect.poll(remoteZ,{timeout:20000}).toBeLessThan(12.45)}
+ finally {await host.keyboard.up('w')}
+ expect(wire).toEqual([true,true])
+ await guest.reload()
+ await expect(guest.getByRole('button',{name:'Enter match'})).toBeEnabled({timeout:20000})
+ await expect(guest.locator('#room-title')).toHaveAttribute('data-code',code!)
+ await expect(guest.locator('#room-players')).toContainText('Scout')
+ }finally{await Promise.all([hostCtx.close(),guestCtx.close()])}
+})
+test('four browser sessions share one private lobby and match',async({browser,baseURL})=>{
+ const contexts=await Promise.all(Array.from({length:4},()=>browser.newContext({baseURL,viewport:{width:480,height:380}})))
+ try{
+ const pages=await Promise.all(contexts.map(c=>c.newPage()))
+ await Promise.all(pages.map(p=>p.goto('/')))
+ const [host,...friends]=pages
+ await host.getByLabel('Nickname').fill('Host')
+ await host.getByRole('button',{name:'Create room'}).click()
+ await expect(host.locator('#room-title')).toHaveText(/Room [A-F0-9]{10}/)
+ const code=(await host.locator('#room-title').getAttribute('data-code'))!
+ await Promise.all(friends.map(async(p,i)=>{
+  await p.getByLabel('Nickname').fill('Friend '+(i+1))
+  await p.getByLabel('Room code').fill(code)
+  await p.getByRole('button',{name:'Join room'}).click()
+ }))
+ await expect(host.locator('#room-players li')).toHaveCount(4,{timeout:15000})
+ for(const p of pages)await p.getByRole('button',{name:'Ready',exact:true}).click()
+ await host.getByRole('button',{name:'Start match'}).click()
+ for(const p of pages)await expect.poll(async()=>Object.keys(JSON.parse(await p.locator('#viewport').getAttribute('data-peers')??'{}')).length,{timeout:20000}).toBe(3)
+ }finally{await Promise.all(contexts.map(c=>c.close()))}
+})

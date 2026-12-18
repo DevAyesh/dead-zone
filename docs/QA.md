@@ -10,3 +10,12 @@ Verified on cloud Linux with Node 24.24.0 and Chromium 143 using SwiftShader:
 - The minified client payload measured about 2.73 MB (0.96 MB gzipped), including physics WASM. This is a build-size baseline, not an FPS benchmark.
 
 Not yet verified: real multiplayer, mobile controls, Windows runtime, physical GPU performance, Docker, or remote hosting. The M1 crouch changes stance and speed but does not let players fit under low obstacles.
+
+## M2 — private multiplayer movement
+
+- TypeScript, Vite build and six Vitest tests passed on cloud Linux.
+- In two independent Chromium browser contexts over actual WebSockets, the host created a room, a guest joined, both readied, the host started, the guest observed the host move, and the guest refreshed and resumed the same seat.
+- Four independent Chromium browser contexts joined and started one match; each received the other three participants in server snapshots.
+- Socket integration tests covered the four-seat cap, host-only start, readiness, room segregation, origin allowlist, and rejection of an input event with an unexpected state field.
+- Solo training and pause still passed. Vite's local proxy emitted socket-close warnings during browser teardown; reconnect passed.
+- No owner-machine or cross-network Tailscale test, performance benchmark, combat, or deployment was performed.
