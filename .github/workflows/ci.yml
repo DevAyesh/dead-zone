@@ -44,3 +44,11 @@ jobs:
             test-results/
           if-no-files-found: warn
           retention-days: 7
+      - name: Upload passing desktop layout screenshots
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-desktop-layouts
+          path: test-results/**/training-*.png
+          if-no-files-found: warn
+          retention-days: 7
