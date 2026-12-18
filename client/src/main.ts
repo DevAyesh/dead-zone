@@ -13,7 +13,7 @@ import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState,
 import { relaySecurityView } from '../../shared/src/relay-security'
 import { mountRelaySecurity } from './relay-visual'
 import { createEquipment } from './equipment'
-import { createYard } from './yard'
+import { createFoundrySky, createYard } from './yard'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
 import { bindOnline } from './online'
@@ -50,6 +50,7 @@ async function init() {
  renderer.shadowMap.type=T.PCFShadowMap
  const yardStage=new T.Group();s.add(yardStage)
  const annex=createDeathmatchArena();s.add(annex);annex.visible=!legacyQa
+ const annexSky=createFoundrySky(annex)
  const yard=legacyQa?createYard(yardStage):undefined
  yardStage.visible=legacyQa
  viewport.dataset.assets=legacyQa?'loading':'ready'
@@ -332,6 +333,7 @@ async function init() {
   const useAnnex=next.mode==='online'?online.room()?.mode==='deathmatch':!legacyQa
   player=useAnnex?matchPlayer:legacyPlayer??matchPlayer
   annex.visible=useAnnex;yardStage.visible=!useAnnex
+  viewport.setAttribute('aria-label',useAnnex?'Foundry Annex arena':'3D training yard')
   renderer.shadowMap.needsUpdate=true
   player.restore({...useAnnex?deathmatchSpawns[0]:spawn,vy:0,grounded:false,jumpWasDown:false})
   yaw=0;pitch=0;eye=.65;range=makeRange()
@@ -453,6 +455,7 @@ async function init() {
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
   yard?.sky.position.copy(camera.position)
+  annexSky.position.copy(camera.position)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
   flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
   showGear(gear)

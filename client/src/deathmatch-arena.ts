@@ -8,7 +8,7 @@ export function createDeathmatchArena(){
  const loader=new T.TextureLoader()
  const ground=loader.load(import.meta.env.BASE_URL+'relay/concrete047b.webp')
  ground.colorSpace=T.SRGBColorSpace;ground.wrapS=ground.wrapT=T.RepeatWrapping;ground.repeat.set(14,15)
- const floor=new T.MeshStandardMaterial({map:ground,color:0x8c8e86,roughness:.95})
+ const floor=new T.MeshStandardMaterial({map:ground,color:0xa4bec6,roughness:.95})
  const concrete=new T.MeshStandardMaterial({color:0x7e847c,roughness:.92})
  const steel=new T.MeshStandardMaterial({color:0x485e65,roughness:.74})
  const crate=new T.MeshStandardMaterial({color:0x705647,roughness:.85})

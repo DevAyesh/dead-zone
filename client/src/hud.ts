@@ -104,12 +104,13 @@ export function mountNavigation(){
     marker.textContent=cardinal[(i+8)%8]
     bearings.append(marker)
   }
-  const hint=byId('interaction')
+  const hint=byId('interaction'),sector=document.querySelector<HTMLElement>('#hud .sector')!
   let lastHeading=-1, lastPhase=''
   return (x:number,z:number,yaw:number,phase='training',living=true)=>{
     if((phase==='deathmatch')!==isAnnex){
       isAnnex=phase==='deathmatch';({scale,image:base}=background(isAnnex));lastPhase=''
       map.setAttribute('aria-label',isAnnex?'Foundry Annex floor plan':'Foundry 07 floor plan')
+      sector.textContent=isAnnex?'Foundry Annex':'Foundry 07'
     }
     const atSupply=phase!=='training'&&phase!=='deathmatch' && living && Math.hypot(x-SUPPLY.x,z-SUPPLY.z)<=SUPPLY.radius
     const action=atSupply?'[E] Resupply · '+SUPPLY_COST+' credits':''
