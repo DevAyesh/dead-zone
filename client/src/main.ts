@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { facility, spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
+import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import { SIM_STEP, type Controls } from '../../shared/src/protocol'
 import { bindOnline } from './online'
 import './style.css'
@@ -29,6 +30,56 @@ async function init() {
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
  const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
+ let held=false,equip:Item|undefined,audio:AudioContext|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
+ const range=makeRange()
+ const gearStatus=document.querySelector<HTMLElement>('#gear-status')!
+ const targetMeshes=new Map<string,T.Group>()
+ for(const t of range){
+  const accent=new T.MeshStandardMaterial({color:0x56d5c8,emissive:0x1f7d72,emissiveIntensity:.6})
+  const g=new T.Group()
+  const ring=new T.Mesh(new T.TorusGeometry(.31,.078,8,16),accent)
+  const core=new T.Mesh(new T.OctahedronGeometry(.285),accent)
+  g.add(ring,core);g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
+ }
+ const viewModel=new T.Group(), rigs=new Map<Item,T.Group>()
+ const finish=new T.MeshStandardMaterial({color:0x515c62,metalness:.38,roughness:.47})
+ const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
+ function piece(g:T.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:T.Material){
+  const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o)
+ }
+ for(const [i,item] of agents.entries()){
+  const g=new T.Group()
+  if(item==='melee'){piece(g,0,0,0,.063,.29,.062,finish);piece(g,0,.14,-.005,.108,.072,.09,vivid)}
+  else if(item==='healing'){piece(g,0,0,0,.165,.105,.144,finish);piece(g,0,.054,0,.087,.01,.028,vivid);piece(g,0,.054,0,.024,.01,.091,vivid)}
+  else{
+   const length=[.19,.37,.26,.34,.48][i]??.2
+   piece(g,0,0,-length*.25,.115,.075,length,finish);piece(g,0,.017,-length*.49,.067,.045,.12,vivid)
+   piece(g,0,-.07,.047,.061,.15,.10,finish);piece(g,0,-.05,-length*.35,.084,.037,.087,vivid)
+   if(item==='marksman')piece(g,0,.057,-.08,.055,.048,.13,finish)
+  }
+  rigs.set(item,g);viewModel.add(g)
+ }
+ const flare=new T.Mesh(new T.OctahedronGeometry(.046),new T.MeshBasicMaterial({color:0xffc178}))
+ flare.position.set(0,.019,-.38);flare.visible=false;viewModel.add(flare)
+ camera.add(viewModel);s.add(camera)
+ function sound(g:Gear){
+  if(!audio||audio.state!=='running')return
+  const tone=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
+  tone.type=isFire(g)?'triangle':'sine'
+  tone.frequency.setValueAtTime(isFire(g)?[124,91,174,64,136,220,321][agents.indexOf(g.active)]:340,now)
+  tone.frequency.exponentialRampToValueAtTime(isFire(g)?42:170,now+.11)
+  gain.gain.setValueAtTime(.085,now);gain.gain.exponentialRampToValueAtTime(.001,now+.12)
+  tone.connect(gain);gain.connect(audio.destination);tone.start();tone.stop(now+.125)
+ }
+ function applyGear(g:Gear){
+  gear=g
+  if(g.effect!==ammoEffect){ammoEffect=g.effect;sound(g)
+   if(isFire(g)){recoil=.028;flash=.065}
+  }
+ }
+ function showTargets(targets:Target[]){
+  for(const t of targets){const m=targetMeshes.get(t.id);if(m){m.visible=t.hp>0;m.scale.setScalar(.78+.22*t.hp/80)}}
+ }
  let seq=0, inMatch=false, holding:Controls[]=[]
  const peers=new Map<string,{mesh:T.Mesh;target:T.Vector3}>()
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
@@ -41,6 +92,7 @@ async function init() {
  })
  online.onSnapshot(v=>{
   if(online.resetSequence()){seq=0;holding=[]}
+  showTargets(v.targets)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
@@ -59,18 +111,21 @@ async function init() {
   }
   viewport.dataset.peers=JSON.stringify(remote)
  })
- const pause=()=>{active=false;keys.clear();overlay.hidden=false;hud.hidden=true;play.textContent=inMatch?'Resume match':'Resume training'}
+ online.onGear(applyGear)
+ const pause=()=>{active=false;held=false;keys.clear();overlay.hidden=false;hud.hidden=true;play.textContent=inMatch?'Resume match':'Resume training'}
  function look(dx:number,dy:number){const ratio=Number(sensitivity.value)*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  play.addEventListener('click',()=>{
-  inMatch=online.isLive();active=true;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
+  const was=inMatch;inMatch=online.isLive();if(was!==inMatch)ammoEffect=0
+  audio??=new AudioContext();void audio.resume().catch(()=>{})
+  active=true;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
   try{const lock=renderer.domElement.requestPointerLock?.();lock?.catch(()=>{hud.dataset.look='drag';document.querySelector('#controls')!.textContent='WASD · DRAG TO LOOK · SHIFT · SPACE · C · ESC'})}catch{hud.dataset.look='drag'}
  })
  renderer.domElement.tabIndex=0
- renderer.domElement.addEventListener('pointerdown',()=>{drag=true})
- addEventListener('pointerup',()=>{drag=false})
+ renderer.domElement.addEventListener('pointerdown',(e)=>{drag=true;if(e.button===0&&active)held=true})
+ addEventListener('pointerup',()=>{drag=false;held=false})
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===renderer.domElement)hud.dataset.look='locked';else if(hud.dataset.look==='locked')pause()})
- addEventListener('keydown',e=>{if(e.code==='Escape'&&active){pause();return}if(active&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(active)keys.add(e.code)})
- addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear())
+ addEventListener('keydown',e=>{if(e.code==='Escape'&&active){pause();return}if(active&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(active){keys.add(e.code);const n=Number(e.code.replace(/^Digit/,''));if(n>=1&&n<=7)equip=agents[n-1]}})
+ addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear()})
  document.addEventListener('mousemove',e=>{if(active&&(document.pointerLockElement===renderer.domElement||drag))look(e.movementX,e.movementY)})
  const pressed=(...codes:string[])=>codes.some(c=>keys.has(c))
  play.disabled=false;play.textContent='Enter training yard';notice.textContent='Enter solo training or join a private multiplayer room.'
@@ -81,12 +136,15 @@ async function init() {
    acc+=Math.max(0,dt)
    if(pressed('ArrowLeft','ArrowRight'))yaw+=(Number(pressed('ArrowLeft'))-Number(pressed('ArrowRight')))*dt*1.45
    const input:MovementInput={strafe:Number(pressed('KeyD'))-Number(pressed('KeyA')),forward:Number(pressed('KeyW','ArrowUp'))-Number(pressed('KeyS','ArrowDown')),sprint:pressed('ShiftLeft','ShiftRight'),crouch:pressed('KeyC','ControlLeft'),jump:pressed('Space'),yaw}
-   const step=inMatch?SIM_STEP:1/60
+   const step=SIM_STEP
    while(acc>=step){
-    if(!inMatch)player.tick(input,step)
-    else if(online.isConnected()){
+    const combat={fire:held,reload:pressed('KeyR'),equip,pitch};equip=undefined
+    if(!inMatch){
+     if(gear.health>0)player.tick(input,step)
+     advanceRange(range);stepGear(gear,{...input,...combat},player.position(),range);applyGear(gear);showTargets(range)
+    }else if(online.isConnected()){
      if(online.resetSequence()){seq=0;holding=[]}
-     const frame:Controls={...input,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),seq:++seq}
+     const frame:Controls={...input,...combat,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),seq:++seq}
      player.tick(frame,step);holding.push(frame);holding=holding.slice(-16);online.enter(frame)
     }
     acc-=step
@@ -98,6 +156,14 @@ async function init() {
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
+  flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
+  viewModel.visible=active
+  viewModel.position.set(.215,-.205,-.38+recoil)
+  viewModel.rotation.x=isReload(gear)&&gear.reloadTicks>0?-.36:0
+  flare.visible=flash>0&&tuning[gear.active].capacity>0
+  for(const [id,r] of rigs)r.visible=id===gear.active
+  gearStatus.textContent=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
+  gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
   renderer.render(s,camera)
  })
 }

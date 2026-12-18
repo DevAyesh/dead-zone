@@ -56,3 +56,18 @@ it('does not share membership across rooms and rejects non-input state fields',a
  expect(state.players).toHaveLength(1)
  expect(state.players[0]?.seq).toBe(0)
 })
+it('authoritatively applies one shot and synchronizes a target to two clients',async()=>{
+ const connect=await harness(),host=await connect(),guest=await connect()
+ const a=value(await call<Admission>(host,'create',{nickname:'Host'}))
+ value(await call(guest,'join',{nickname:'Guest',code:a.room.code}))
+ value(await call(host,'ready',true));value(await call(guest,'ready',true));value(await call(host,'start',null))
+ const handle=(s:Socket)=>new Promise<number>(resolve=>{
+  const inspect=(snap:Snapshot)=>{const hp=snap.targets[0]?.hp
+   if(typeof hp==='number'&&hp<80){s.off('snapshot',inspect);resolve(hp)}
+  }
+  s.on('snapshot',inspect)
+ })
+ const state=Promise.all([handle(host),handle(guest)])
+ host.emit('input',{...idle(1),fire:true})
+ expect(await state).toEqual([64,64])
+})

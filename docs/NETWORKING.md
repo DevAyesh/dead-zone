@@ -28,5 +28,4 @@ remain necessary.
    successfully resumes. Verify no room code or session details were logged.
 4. Stop the test exposure when done. Keep this result separate from cloud QA.
 
-Multiplayer currently covers lobby and movement, not waves, damage or extraction.
-Difficulty is stored in the lobby but has no combat effect yet.
+Multiplayer covers lobby, movement and arena target hits. The server owns ammo, firing cadence, target damage, armor and health; friendly fire is not enabled. Difficulty has no wave effect yet. Enemy attacks, downed teammates, world pickups and extraction are later work.

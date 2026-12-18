@@ -1,13 +1,13 @@
 # Project Deadzone
 
-An original browser-based cooperative survival game. **Playable slice: solo training and private multiplayer movement. Combat is not implemented yet.**
+An original browser-based cooperative survival game. **Playable slice: solo or private co-op training range. Survival waves and extraction are not implemented yet.**
 
 ```bash
 npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, Shift sprints, Space jumps, C crouches, and Esc pauses. Mouse aiming uses pointer lock; drag-to-look is available where locking is denied. Arrow keys also support forward/back and turning.
+Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, Shift sprints, Space jumps, C crouches, and Esc pauses. Click to use equipment, R reloads, and 1–7 select a slot. Mouse aiming uses pointer lock; drag-to-look is available where locking is denied. Arrow keys also support forward/back and turning.
 
 - `npm run typecheck`, `npm test`, `npm run build`
 - Browser QA: `npx playwright install chromium`, then `npm run e2e`.
