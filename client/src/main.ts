@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { facility, spawn, landmarks, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
-import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
+import { agents, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
 import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation,type Teammate } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
@@ -10,8 +10,11 @@ import { createAudio } from './audio'
 import { bindOnline } from './online'
 import { defaultSettings, graphicsPresets } from './settings'
 import { mountSettings } from './settings-panel'
-import './style.css'
-const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!, sensitivity=document.querySelector<HTMLInputElement>('#sensitivity')!
+import { bindMenuTools, mountGear } from './interface'
+const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!
+const playLabel=play.querySelector('span')!
+const closeTools=bindMenuTools(overlay)
+const matchMode=document.querySelector<HTMLElement>('#match-mode')!
 type Session =
  | {mode:'menu'|'training'}
  | {mode:'survival';wave:SurvivalState;operation:Operation;difficulty:Difficulty}
@@ -51,8 +54,9 @@ async function init() {
  const soundscape=createAudio()
  let preferences=defaultSettings()
  const reticle=hud.querySelector<HTMLElement>('.reticle')!
- mountSettings(sensitivity,next=>{
+ mountSettings(next=>{
   preferences=next
+  overlay.classList.toggle('reduce-motion',next.reducedMotion)
   const preset=graphicsPresets[next.quality]
   const scale=Math.min(window.devicePixelRatio||1,preset.pixelRatio)
   if(scale!==renderer.getPixelRatio())renderer.setPixelRatio(scale)
@@ -94,11 +98,12 @@ async function init() {
    results.hidden=false;syncMenu();resultButton.focus()
   }
   const me=op?.seats[myId], credits=privateCredits??(me&&'credits' in me?Number(me.credits):0), prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
-  operationStatus.textContent=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS · HOLD E TO REVIVE / E AT AMBER SUPPLY RING')
+  const objective=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS · '+(session.mode==='online'?'HOLD E TO REVIVE · ':'')+'E AT AMBER SUPPLY RING')
+  if(operationStatus.textContent!==objective)operationStatus.textContent=objective
  }
  const soloButton=document.querySelector<HTMLButtonElement>('#solo-survival')!
  const menuButton=document.querySelector<HTMLButtonElement>('#solo-menu')!
- const gearStatus=document.querySelector<HTMLElement>('#gear-status')!
+ const showGear=mountGear(document.querySelector<HTMLElement>('#gear-status')!)
  const targetMeshes=new Map<string,T.Group>()
  const creatures=new Map<string,T.Group>()
  const creatureMat=new T.MeshStandardMaterial({color:0x6e9669,roughness:.74})
@@ -144,7 +149,7 @@ async function init() {
   const pivot=new T.Group();pivot.position.set(x,-.43,0);const limb=new T.Mesh(limbShape,scarShade)
   limb.position.y=-.2;pivot.add(limb);parent.add(pivot);return pivot
  }
- let lastWaveText='',lastGearText=''
+ let lastWaveText=''
  function showWave(w?:WaveView){
   if(w){
    if(active&&w.wave>lastWave&&w.phase==='wave')soundscape.cue('wave')
@@ -234,9 +239,17 @@ async function init() {
  })
  function syncMenu(){
   if(active)return
+  overlay.inert=!results.hidden
+  overlay.classList.toggle('seated',online.isSeated())
+  overlay.classList.toggle('paused',session.mode==='survival'||session.mode==='training')
+  soloButton.hidden=online.isSeated()||session.mode==='survival'
   soloButton.disabled=online.isSeated()
+  play.classList.toggle('primary',session.mode!=='menu')
+  notice.textContent=session.mode==='online'
+   ? finished(shownOperation)?'Match ended.':'Match live. Opening the menu does not pause play.'
+   : session.mode!=='menu'?'Paused':'Defend the relay. Survive five waves. Extract.'
   play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&finished(shownOperation)
-  play.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
+  playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
    :online.isSeated()?'Waiting for host'
    :session.mode==='survival'?'Resume survival':session.mode==='training'?'Resume training':'Enter training yard'
   menuButton.hidden=online.isSeated()||session.mode==='menu'||!results.hidden
@@ -244,6 +257,7 @@ async function init() {
  function pause(){
   redraw=true;active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
   overlay.hidden=false;hud.hidden=true
+  closeTools()
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
   syncMenu()
  }
@@ -272,8 +286,15 @@ async function init() {
  function enterGameplay(){
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
+  closeTools()
+  matchMode.textContent=online.room()?.mode??session.mode
   active=true;acc=0;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
-  try{const lock=renderer.domElement.requestPointerLock?.();lock?.catch(()=>{hud.dataset.look='drag';document.querySelector('#controls')!.textContent='WASD · DRAG TO LOOK · R RELOAD · 1–7 EQUIP · ESC'})}catch{hud.dataset.look='drag'}
+  const dragLook=()=>{hud.dataset.look='drag';document.querySelector('#aim-key')!.textContent='Drag'}
+  try{
+   const lock=renderer.domElement.requestPointerLock?.()
+   if(lock)void lock.catch(dragLook)
+   else dragLook()
+  }catch{dragLook()}
  }
  play.addEventListener('click',()=>{
   if(play.disabled)return
@@ -292,7 +313,7 @@ async function init() {
  document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===renderer.domElement){
    if(!active){document.exitPointerLock();return}
-   hud.dataset.look='locked'
+   hud.dataset.look='locked';document.querySelector('#aim-key')!.textContent='Mouse'
   }else if(hud.dataset.look==='locked'){hud.dataset.look='drag';if(active)pause()}
  })
  addEventListener('keydown',e=>{
@@ -310,7 +331,7 @@ async function init() {
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear();newActions=[]})
  document.addEventListener('mousemove',e=>{if(active&&(document.pointerLockElement===renderer.domElement||drag))look(e.movementX,e.movementY)})
  const pressed=(...codes:string[])=>codes.some(c=>keys.has(c))
- syncMenu();notice.textContent='Enter solo training or join a private multiplayer room.'
+ syncMenu()
  viewport.dataset.state='ready';camera.rotation.order='YXZ'
  renderer.setAnimationLoop(now=>{
   const dt=Math.min(.25,(now-last)/1000);last=now
@@ -366,12 +387,8 @@ async function init() {
   viewModel.rotation.x=!preferences.reducedMotion&&isReload(gear)&&gear.reloadTicks>0?-.36:0
   flare.visible=!preferences.reducedMotion&&graphicsPresets[preferences.quality].flash&&flash>0&&tuning[gear.active].capacity>0
   for(const [id,r] of rigs)r.visible=id===gear.active
-  const gearText=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
-  if(gearText!==lastGearText){
-   lastGearText=gearText;gearStatus.textContent=gearText
-   gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
-  }
+  showGear(gear)
   if(active||redraw){renderer.render(s,camera);redraw=false}
  })
 }
-init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';play.textContent='3D unavailable'})
+init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';playLabel.textContent='3D unavailable'})

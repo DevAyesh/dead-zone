@@ -13,10 +13,33 @@ contains geometry and PBR materials, without textures or external assets.
 | Equipment blockouts, recoil and flash | `client/src/main.ts` |
 | Gear, wave, damage and extraction cues | `client/src/audio.ts`, synthesized with Web Audio |
 
-No third-party game model, texture, font file, or recording is bundled in
+No third-party game model, texture, or recording is bundled in
 this package. The signs use a system font at runtime. The Three.js and
 Rapier libraries retain their respective package licenses. Game references
 in `DESIGN.md` informed pacing and readability, not asset copying.
 
 This is an art pass for the playable Foundry blockout. Expanded interiors,
 hand-animated equipment and reusable character rigs are not finished.
+
+## Foundry menu
+
+- `client/public/foundry.webp` is original artwork generated for this project
+  with OpenAI's built-in image generator and encoded as WebP with FFmpeg.
+  It appears only behind the menu. The environment during play uses Three.js.
+- The inline icons in `client/index.html` and the procedural paint mask in
+  `client/public/wear.svg` are original to this project.
+- The local Latin WOFF2 files are unmodified from
+  [@fontsource/anton 5.3.1](https://www.npmjs.com/package/@fontsource/anton/v/5.3.1)
+  and [@fontsource/barlow-condensed 5.3.1](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/5.3.1).
+  Both use the SIL Open Font License 1.1. See the bundled licenses for
+  [Anton](../client/public/fonts/anton-LICENSE.txt) and
+  [Barlow Condensed](../client/public/fonts/barlow-condensed-LICENSE.txt).
+
+<details>
+<summary>Foundry menu artwork prompt</summary>
+
+Use case: stylized-concept. Asset: full bleed high-budget survival shooter video game title screen KEY ART only, horizontal cinematic 16:9 landscape, 2048x1152. Original editorial quality, detailed textured realistic digital matte painting with crisp painterly accents, grain and confident strong silhouettes. No typography or GUI.
+Composition is absolutely asymmetrical. Entire LEFT 40% nearly black faded empty shadow of industrial wall and dark fog, quiet negative space for menu I will add later. On RIGHT THIRD, an iconic single large imposing adult survivor in charcoal-black weathered tactical rain gear, faded industrial ochre yellow hood and shoulder fabric with black straps and dark backpack, face completely obscured by detailed black full-face respirator gas mask with two circular dark glass eyepieces catching small amber reflections. Three quarter view facing toward left. Head centered at 74% across frame, 30% from top. Show from upper thighs up with top of hood well below top edge, rugged gloved hands holding a realistic dark rifle diagonally at low ready pointing down-left, barrel ending near bottom center. Striking rim light on hood, rain streaks, battle worn buckles, cables and thick stitched textiles, breath and ash in air. No logos or insignia.
+Behind subject in middle distance at center-right, abandoned brutalist steel foundry at dusk, industrial pipe bridges, smokestacks and dangling wires silhouetted against luminous cold pale desaturated teal-grey sky and atmospheric blue-green mist. In the middle of the picture around 50% across and 67% down: a few small distant ominous human infected silhouettes shambling through thick fog in a wet loading yard with fiery amber emergency lamps and orange smoke in one doorway, reflected on wet ground. Cinematic charcoal shadows, gold-orange sparks and subtle embers. Moody beautiful and grounded, magazine cover caliber game artwork with strong art direction. No text anywhere, no interface, no lettering, no watermark, no border, no graphic overlays, no existing franchise characters.
+
+</details>

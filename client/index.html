@@ -1,1 +1,139 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101414"><title>Project Deadzone</title></head><body><main><div id="viewport" aria-label="3D training yard"></div><div id="hud" hidden><div class="tag">FOUNDRY 07 / FIELD SIM</div><div class="reticle" aria-hidden="true">+</div><div id="operation-status" aria-live="polite"></div><div id="wave-status" aria-live="polite"></div><div id="gear-status" aria-live="off"></div><ul id="team-status" aria-label="Teammate status" hidden></ul><div id="live-status" aria-live="polite"></div><div id="controls">WASD · CLICK · R RELOAD · 1–7 EQUIP · ESC</div></div><section id="overlay"><aside>FIELD TRAINING / SECTOR 01</aside><h1>PROJECT<br><em>DEADZONE</em></h1><p>Enter the abandoned loading yard. Test your movement before the first multiplayer build.</p><label>Mouse sensitivity <input id="sensitivity" type="range" min="1" max="10" value="4"></label><label>Solo difficulty<select id="solo-difficulty"><option value="recruit">Recruit</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label><button id="solo-survival" disabled>Solo survival</button><button id="play" disabled>Loading training yard…</button><button id="solo-menu" hidden>Back to menu</button><p id="notice" role="status">Preparing 3D rendering and collision physics.</p><div class="rooms"><label>Nickname<input id="nickname" maxlength="22" autocomplete="nickname"></label><label>Room code<input id="room-code" maxlength="10" autocomplete="off" spellcheck="false"></label><div class="actions"><button id="room-create">Create room</button><button id="room-join">Join room</button></div><div id="room-view" hidden><h2 id="room-title"></h2><ul id="room-players"></ul><label>Mode<select id="room-mode"><option value="training">Training</option><option value="survival">Survival</option></select></label><label>Difficulty<select id="difficulty"><option value="recruit">Recruit</option><option value="standard">Standard</option><option value="veteran">Veteran</option></select></label><div class="actions"><button id="room-ready">Ready</button><button id="room-start">Start match</button><button id="room-return" hidden>Return to lobby</button><button id="room-invite">Copy invite</button><button id="room-leave">Leave room</button></div></div><p id="room-status" role="status"></p></div></section><section id="results" hidden aria-labelledby="result-title"><aside>AFTER ACTION</aside><h2 id="result-title"></h2><p id="result-details"></p><button id="result-close">Back to menu</button></section></main><script type="module" src="/src/main.ts"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d1212">
+  <title>Project Deadzone</title>
+  <link rel="preload" href="/foundry.webp" as="image">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main>
+  <div id="viewport" aria-label="3D training yard"></div>
+  <div id="hud" hidden>
+    <div class="mission">
+      <div class="tag">Foundry 07 <span id="match-mode"></span></div>
+      <div id="wave-status" aria-live="polite"></div>
+      <div id="operation-status" aria-live="polite"></div>
+    </div>
+    <div class="reticle" aria-hidden="true"></div>
+    <div class="squad">
+      <div id="live-status" aria-live="polite"></div>
+      <ul id="team-status" aria-label="Teammate status" hidden></ul>
+    </div>
+    <div id="gear-status" aria-live="off"></div>
+    <div id="controls"><b>WASD</b> Move <b id="aim-key">Mouse</b> Aim <b>R</b> Reload <b>1–7</b> Equip <b>Esc</b> Menu</div>
+  </div>
+
+  <section id="overlay" aria-label="Game menu">
+    <div class="menu-scroll">
+      <div class="menu">
+        <h1><span>Project</span><strong>Deadzone</strong></h1>
+        <p id="notice" role="status">Preparing the training yard…</p>
+        <div class="launch">
+          <label class="solo-options">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19v-4m7 4V10m7 9V5" stroke-width="4" stroke-linecap="butt"/></svg>
+            Solo difficulty
+            <select id="solo-difficulty">
+              <option value="recruit">Recruit</option>
+              <option value="standard" selected>Standard</option>
+              <option value="veteran">Veteran</option>
+            </select>
+          </label>
+          <button id="solo-survival" class="primary" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 21 6v5q0 6-9 11Q3 17 3 11V6z"/><path d="m8 13 4-4 4 4"/></svg>
+            Solo survival
+          </button>
+          <button id="play" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>
+            <span>Loading training yard…</span>
+          </button>
+          <button id="solo-menu" hidden>Back to menu</button>
+        </div>
+
+        <section class="rooms" aria-label="Private room">
+          <div id="room-entry">
+            <h2>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/></svg>
+              Private room <small>1–4 players</small>
+            </h2>
+            <div class="fields">
+              <input id="nickname" aria-label="Nickname" placeholder="Nickname" maxlength="22" autocomplete="nickname">
+              <input id="room-code" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="actions">
+              <button id="room-create">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Create room
+              </button>
+              <button id="room-join">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h6v18h-6M2 12h13m-5-5 5 5-5 5"/></svg>Join room
+              </button>
+            </div>
+          </div>
+          <div id="room-view" hidden>
+            <h2 id="room-title"></h2>
+            <ul id="room-players"></ul>
+            <div class="fields">
+              <label>Mode<select id="room-mode"><option value="training">Training</option><option value="survival">Survival</option></select></label>
+              <label>Difficulty<select id="difficulty"><option value="recruit">Recruit</option><option value="standard">Standard</option><option value="veteran">Veteran</option></select></label>
+            </div>
+            <div class="actions">
+              <button id="room-ready">Ready</button>
+              <button id="room-start" class="primary">Start match</button>
+              <button id="room-return" class="primary" hidden>Return to lobby</button>
+              <button id="room-invite">Copy invite</button>
+              <button id="room-leave">Leave room</button>
+            </div>
+          </div>
+          <p id="room-status" role="status"></p>
+        </section>
+      </div>
+    </div>
+    <footer>
+      <details name="tools" class="game-settings">
+        <summary>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 2-.6 2.4-2.2 1.3-2.5-.6-2 3.6 1.8 1.8v3L2.7 15.3l2 3.6 2.5-.6 2.2 1.3L10 22h4l.6-2.4 2.2-1.3 2.5.6 2-3.6-1.8-1.8v-3l1.8-1.8-2-3.6-2.5.6-2.2-1.3L14 2z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings
+        </summary>
+        <div class="panel">
+          <button aria-label="Close settings" class="close">×</button>
+          <fieldset><legend>Game preferences</legend></fieldset>
+        </div>
+      </details>
+      <details name="tools">
+        <summary>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.1M9 9h.1M13 9h.1M17 9h.1M5 12h.1M9 12h.1M13 12h.1M17 12h.1M8 15h8"/></svg>Controls
+        </summary>
+        <div class="panel">
+          <button aria-label="Close controls" class="close">×</button>
+          <h2>Controls</h2>
+          <dl>
+            <dt>Move</dt><dd>W A S D</dd>
+            <dt>Aim</dt><dd>Mouse / drag</dd>
+            <dt>Use equipment</dt><dd>Left click</dd>
+            <dt>Reload</dt><dd>R</dd>
+            <dt>Switch equipment</dt><dd>1–7</dd>
+            <dt>Sprint</dt><dd>Shift</dd>
+            <dt>Jump</dt><dd>Space</dd>
+            <dt>Crouch</dt><dd>C</dd>
+            <dt>Use supply ring</dt><dd>E</dd>
+            <dt>Revive teammate</dt><dd>Hold E</dd>
+            <dt>Open menu</dt><dd>Esc</dd>
+          </dl>
+        </div>
+      </details>
+      <div class="location">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Foundry 07
+      </div>
+    </footer>
+  </section>
+  <section id="results" hidden aria-labelledby="result-title">
+    <aside>After action</aside>
+    <h2 id="result-title"></h2>
+    <p id="result-details"></p>
+    <button id="result-close" class="primary">Back to menu</button>
+  </section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

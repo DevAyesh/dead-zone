@@ -17,3 +17,23 @@ signal and extraction props. Cool steel walls and roof canopies frame the
 yard and side passages. Supply, relay, and portal colliders are in the shared
 level description, so offline and room physics agree. Repeated wall details
 are instanced; the kit uses shared mesh geometry and no downloaded textures.
+
+## Menu and HUD references
+
+- [David Candland, Bungie, GDC 2016](https://www.gdcvault.com/play/1023460/Agency-Drive-and-Motivation)
+  discusses balancing discoverability for new players with speed for experienced
+  players. Deadzone keeps both solo starts and both room actions on the first
+  screen. The full control guide and settings open from the footer.
+- [Riot Games, VALORANT interface preview](https://playvalorant.com/en-us/news/game-updates/preview-the-future-of-valorant-s-interface/)
+  describes aligning the client with the game's art direction and giving
+  screens a consistent visual hierarchy. The Foundry menu, lobby, HUD and
+  results use amber for primary actions and objectives, with the same
+  condensed labels and high-contrast dark backing.
+
+These are public design references. All UI code and icons are local to this
+project. See [asset provenance](ASSETS.md) for the illustration and font licenses.
+
+For a public code example of controlling which HUD elements are visible in
+different game states, see [Valve's Source SDK HUD implementation](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/client/hud.cpp).
+Deadzone uses its own TypeScript and HTML implementation in
+[`main.ts`](../client/src/main.ts) and [`interface.ts`](../client/src/interface.ts).

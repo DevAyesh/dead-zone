@@ -17,8 +17,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  let reconnectAttempt=false, timer:ReturnType<typeof setInterval>|undefined
  const draw=()=>{
   roomView.hidden=!room
-  el('room-create').toggleAttribute('disabled',Boolean(room))
-  el('room-join').toggleAttribute('disabled',Boolean(room))
+  el("room-entry").hidden=Boolean(room)
   if(!room){info.textContent='';delete info.dataset.transport;onRoomChanged();return}
   leave.disabled=leaving||!socket?.connected
   el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode==='survival'&&!canReturn)
