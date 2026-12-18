@@ -3,7 +3,7 @@ import { facility, spawn, landmarks, type MovementInput } from '../../shared/src
 import { createPlayer } from '../../shared/src/physics'
 import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView} from '../../shared/src/operation'
-import { SIM_STEP, type Controls,type Difficulty } from '../../shared/src/protocol'
+import { SIM_STEP, type Controls,type Difficulty,type PublicOperation } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
@@ -46,7 +46,7 @@ async function init() {
  let lastWave=0,lastWavePhase='',lastHealth=100
  let held=false,equip:Item|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  const range=makeRange(), waveStatus=document.querySelector<HTMLElement>('#wave-status')!
- let soloWave:SurvivalState|undefined, localOperation=createOperation(), shownOperation:OperationView|undefined, difficulty:Difficulty='standard'
+ let soloWave:SurvivalState|undefined, localOperation=createOperation(), shownOperation:OperationView|PublicOperation|undefined, difficulty:Difficulty='standard'
  const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
  const results=document.querySelector<HTMLElement>('#results')!,resultTitle=document.querySelector<HTMLElement>('#result-title')!,resultDetails=document.querySelector<HTMLElement>('#result-details')!
  const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
@@ -59,7 +59,7 @@ async function init() {
  }
  const pickups=new Map<string,T.Mesh>()
  const pickupGeometry=new T.BoxGeometry(.33,.34,.33),pickupMat=new T.MeshStandardMaterial({color:0x82ceae,emissive:0x153829})
- function showOperation(op:OperationView|undefined,myId:string){
+ function showOperation(op:OperationView|PublicOperation|undefined,myId:string,privateCredits?:number){
   shownOperation=op;markers.visible=!!op
   const open=new Set<string>()
   for(const data of op?.pickups??[]){
@@ -75,8 +75,8 @@ async function init() {
    resultDetails.textContent='Relay integrity: '+op.relay+'%. '+(inMatch?'The host can return everyone to the lobby.':'You can start a new solo run.')
    results.hidden=false;resultButton.focus()
   }
-  const me=op?.seats[myId], prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
-  operationStatus.textContent=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+(me?.credits??0)+' CREDITS · HOLD E TO REVIVE / E AT AMBER SUPPLY RING')
+  const me=op?.seats[myId], credits=privateCredits??(me&&'credits' in me?Number(me.credits):0), prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
+  operationStatus.textContent=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS · HOLD E TO REVIVE / E AT AMBER SUPPLY RING')
  }
  const soloButton=document.querySelector<HTMLButtonElement>('#solo-survival')!
  const gearStatus=document.querySelector<HTMLElement>('#gear-status')!
@@ -173,11 +173,12 @@ async function init() {
  })
  online.onSnapshot(v=>{
   if(online.resetSequence()){seq=0;holding=[]}
-  showTargets(v.targets);showWave(v.wave);showOperation(v.operation,online.id()??'')
+  applyGear(v.you.gear)
+  showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
-   for(const i of holding)player.tick(i,SIM_STEP)
+   if(gear.health>0&&!['lost','extracted'].includes(v.operation?.phase??''))for(const i of holding)player.tick(i,SIM_STEP)
   }
   const ids=new Set(v.players.filter(x=>x.id!==online.id()).map(x=>x.id))
   for(const [id,p] of peers)if(!ids.has(id)){s.remove(p.mesh);peers.delete(id)}
@@ -192,7 +193,6 @@ async function init() {
   }
   viewport.dataset.peers=JSON.stringify(remote)
  })
- online.onGear(applyGear)
  const pause=()=>{redraw=true;active=false;held=false;keys.clear();overlay.hidden=false;hud.hidden=true;play.textContent=inMatch?'Resume match':'Resume training'}
  function look(dx:number,dy:number){const ratio=Number(sensitivity.value)*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  play.addEventListener('click',()=>{

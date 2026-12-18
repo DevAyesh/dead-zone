@@ -99,3 +99,50 @@ it('allows the room host to reset training and the same seats to ready again',as
  value(await call(host,'ready',true));value(await call(guest,'ready',true))
  expect((await call(host,'start',null)).ok).toBe(true)
 })
+
+type Equipped = Snapshot & {you?: {id:string; gear: import('../shared/src/combat').Gear;credits:number}}
+function observe<T>(s:Socket,event:string,pick:(v:Equipped)=>T|undefined,ms=2500):Promise<T>{
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{s.off(event,listener);reject(new Error('Timed out waiting for '+event))},ms)
+  function listener(v:Equipped){const result=pick(v);if(result!==undefined){clearTimeout(timer);s.off(event,listener);resolve(result)}}
+  s.on(event,listener)
+ })
+}
+async function startPlayers(n:number){
+ const connect=await harness(),host=await connect(),members=[host]
+ const first=value(await call<Admission>(host,'create',{nickname:'Host'})), adm=[first]
+ for(let j=1;j<n;j++){const s=await connect();members.push(s);adm.push(value(await call<Admission>(s,'join',{code:first.room.code,nickname:'Guest '+j})))}
+ for(const s of members)value(await call(s,'ready',true))
+ const firstFrames=Promise.all(members.map(s=>observe(s,'snapshot',v=>v)))
+ value(await call(host,'start',null))
+ return {members,adm,first:await firstFrames,connect}
+}
+it.each([2,4])('delivers private authoritative equipment on every received snapshot to %i WebSocket peers',async n=>{
+ const {members,adm,first}=await startPlayers(n)
+ expect(first.map(v=>v.you?.id)).toEqual(adm.map(a=>a.id))
+ for(const v of first){
+  expect(v.you?.gear).toMatchObject({active:'pistol',rounds:{pistol:12},reserve:{pistol:48},reloadTicks:0,health:100,shield:25,kits:2})
+  expect(v.players.every(p=>!('gear' in p)&&!('credits' in p))).toBe(true)
+  expect(Object.keys(v).filter(k=>k==='you')).toHaveLength(1)
+ }
+ const [host,...rest]=members
+ const fired=observe(host,'snapshot',s=>s.you&&s.you.gear.rounds.pistol<12?s.you.gear:undefined)
+ host.emit('input',{...idle(1),fire:true})
+ const shot=await fired
+ expect(shot.rounds.pistol).toBe(11)
+ for(const s of rest){const other=await observe(s,'snapshot',p=>p.you?.gear);expect(other.rounds.pistol).toBe(12)}
+})
+it('restores equipment and ammunition after reconnect without copying another seat',async()=>{
+ const {members,adm,connect}=await startPlayers(2)
+ const [host,guest]=members
+ const fired=observe(host,'snapshot',s=>s.you&&s.you.gear.rounds.pistol===11?s:undefined)
+ host.emit('input',{...idle(1),fire:true})
+ await fired
+ const disconnected=new Promise<void>(resolve=>guest.on('room',v=>{if(v.players.some((p:{id:string;connected:boolean})=>p.id===adm[0].id&&!p.connected))resolve()}))
+ host.disconnect();await disconnected
+ const retry=await connect()
+ const state=observe(retry,'snapshot',s=>s.you?.gear)
+ value(await call<Admission>(retry,'resume',{code:adm[0].room.code,token:adm[0].token}))
+ expect((await state).rounds.pistol).toBe(11)
+})
+

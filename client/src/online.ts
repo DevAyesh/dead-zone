@@ -1,7 +1,6 @@
-import type { Gear } from '../../shared/src/combat'
 import { io, type Socket } from 'socket.io-client'
 import { type Room, type Admission, type Reply, type Snapshot, type Controls } from '../../shared/src/protocol'
-export type Online = { enter:(input:Controls)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; onGear:(cb:(g:Gear)=>void)=>void; resetSequence:()=>boolean }
+export type Online = { enter:(input:Controls)=>void; isLive:()=>boolean; isConnected:()=>boolean; isSeated:()=>boolean; room:()=>Room|undefined; id:()=>string|undefined; onSnapshot:(cb:(v:Snapshot)=>void)=>void; resetSequence:()=>boolean }
 const safeStore = {
  read(){try{return JSON.parse(sessionStorage.getItem('deadzone-room-v1')??'null') as {code:string;token:string}|null}catch{return null}},
  write(v:{code:string;token:string}){try{sessionStorage.setItem('deadzone-room-v1',JSON.stringify(v))}catch{}},
@@ -14,8 +13,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  const mode=el<HTMLSelectElement>('room-mode')
  const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start')
  let socket:Socket|undefined, room:Room|undefined, id:string|undefined, reset=false, handle:(v:Snapshot)=>void=()=>{}
- let gearHandle:(g:Gear)=>void=()=>{}
- let canReturn=false
+ let canReturn=false,lastFrame=-1
  let reconnectAttempt=false, timer:ReturnType<typeof setInterval>|undefined
  const draw=()=>{
   roomView.hidden=!room
@@ -45,7 +43,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   })
  }
  function accept(v:Admission){
-  id=v.id;room=v.room;reset=true;safeStore.write({code:room.code,token:v.token})
+  id=v.id;room=v.room;reset=true;lastFrame=-1;safeStore.write({code:room.code,token:v.token})
   const url=new URL(location.href);url.searchParams.set('room',room.code);history.replaceState(null,'',url)
   info.textContent='WebSocket connected';info.dataset.transport='websocket'
   message.textContent=room.phase==='playing'?'Match connected.':'Room joined.'
@@ -75,9 +73,9 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   })
   socket.on('disconnect',()=>{if(timer)clearInterval(timer);info.textContent='Reconnecting…';message.textContent='Connection lost. Trying to reconnect.';draw()})
   socket.on('connect_error',()=>{message.textContent='Can’t reach the game server. Check its URL and that it allows this site.'})
-  socket.on('room',(v:Room)=>{if(room&&v.code===room.code){if(v.phase!==room.phase){reset=true;canReturn=false}room=v;draw()}})
-  socket.on('gear',(g:Gear)=>{if(room?.phase==='playing')gearHandle(g)})
-  socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id){
+  socket.on('room',(v:Room)=>{if(room&&v.code===room.code){if(v.phase!==room.phase){reset=true;canReturn=false;lastFrame=-1}room=v;draw()}})
+  socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id&&id===v.you?.id&&v.frame>lastFrame){
+   lastFrame=v.frame
    const c=Boolean(v.operation&&['lost','extracted'].includes(v.operation.phase))
    if(c!==canReturn){canReturn=c;draw()}
    handle(v)
@@ -122,5 +120,5 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  start.onclick=async()=>{const r=await ack('start',null);if(!r.ok)message.textContent=r.error}
  if(safeStore.read())connection()
  return {enter:i=>{if(socket?.connected)socket.volatile.emit('input',i)},isLive:()=>room?.phase==='playing',isConnected:()=>Boolean(socket?.connected),isSeated:()=>Boolean(room),
-  room:()=>room,id:()=>id,onSnapshot:cb=>{handle=cb},onGear:cb=>{gearHandle=cb},resetSequence:()=>{const r=reset;reset=false;return r}}
+  room:()=>room,id:()=>id,onSnapshot:cb=>{handle=cb},resetSequence:()=>{const r=reset;reset=false;return r}}
 }

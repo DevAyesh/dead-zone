@@ -163,9 +163,23 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(live.length&&r.operation.phase!=='extracted'&&r.operation.phase!=='lost'){tickSurvival(r.survival,live,r.difficulty);tickOperation(r.operation,r.survival,live)}
    }
    if(++r.frame%2===0){
-    const data:Snapshot={frame:r.frame,targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),wave:r.mode==='survival'?waveView(r.survival):undefined,operation:r.mode==='survival'?operationView(r.operation):undefined,players:[...r.members.values()].filter(x=>x.connected).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq}))}
-    io.to(r.code).volatile.emit('snapshot',data)
-    for(const p of r.members.values())if(p.connected)io.to(p.socketId).volatile.emit('gear',p.gear)
+    const connected=[...r.members.values()].filter(p=>p.connected)
+    const privateOperation=r.mode==='survival'?operationView(r.operation):undefined
+    const operation=privateOperation&&{...privateOperation,seats:Object.fromEntries(
+     Object.entries(privateOperation.seats).map(([id,{down,dead}])=>[id,{down,dead}]),
+    )}
+    const world:Omit<Snapshot,'you'>={
+     frame:r.frame,
+     targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
+     wave:r.mode==='survival'?waveView(r.survival):undefined,operation,
+     players:connected.map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
+    }
+    for(const p of connected){
+     // One replaceable packet per transport. Sending a second volatile event
+     // can drop it immediately after the first write marks the socket busy.
+     const data:Snapshot={...world,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0}}
+     io.sockets.sockets.get(p.socketId)?.volatile.emit('snapshot',data)
+    }
    }
   }
  },1000*SIM_STEP)
