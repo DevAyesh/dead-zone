@@ -39,7 +39,9 @@ The local client forwards WebSockets to port 4100. For a separately hosted clien
 | E | Use credits at the amber supply ring. Hold E near a downed teammate to revive them. |
 | Esc | Pause solo play or release the cursor in multiplayer. |
 
-Walk over supply crates to collect them. After defeating the Warden, bring the surviving team to the green extraction ring and hold it to finish. The host can return the room to the lobby.
+Walk over supply crates to collect them. After defeating the Warden, bring the surviving team to the green extraction ring and hold it to finish. The host can return the room to the lobby. Use **Leave room** to release your seat and return to solo play. If a host disconnects, the next connected player takes over.
+
+Open **Settings** from the menu or pause screen to change sensitivity, field of view, audio, quality, crosshair and motion. Preferences are saved in this browser. Fullscreen is a separate action because browsers require a click or keypress.
 
 ## Checks and roadmap
 
@@ -51,14 +53,14 @@ npx playwright install chromium
 npm run e2e
 ```
 
-The Foundry revision passed TypeScript, the production build, **20 Vitest tests**, and **6 Chromium checks** on cloud Linux. Automated browser checks covered room and movement behavior with up to four independent sessions. They did not verify a full human four-player extraction run, Windows runtime, target-hardware FPS, Docker, or a remote Tailscale connection. See [QA evidence](docs/QA.md).
+See the [stabilization report](docs/BUGFIX_REPORT.md) for verified results, [QA history](docs/QA.md), and [known issues](docs/KNOWN_ISSUES.md). Local WebSocket tests do not establish cross-network stability, Windows support or hardware frame rates.
 
 | Milestone | Status |
 | --- | --- |
 | [M1–M5](https://github.com/DevAyesh/dead-zone/issues?q=is%3Aissue+is%3Aopen) | Playable prototype: movement, rooms, combat, waves, and extraction |
 | [M6](https://github.com/DevAyesh/dead-zone/issues/6) | First art and audio pass; expanded interiors and production rigs still open |
-| [M7](https://github.com/DevAyesh/dead-zone/issues/7) | UI, settings, and accessibility polish pending |
-| [M8](https://github.com/DevAyesh/dead-zone/issues/8) | Performance benchmarks and broader QA pending |
+| [M7](https://github.com/DevAyesh/dead-zone/issues/7) | Settings and desktop layout checks added; accessibility and UI polish remain |
+| [M8](https://github.com/DevAyesh/dead-zone/issues/8) | Regression coverage and a local restart soak added; hardware and cross-network testing remain |
 | [M9](https://github.com/DevAyesh/dead-zone/issues/9) | Final deployment instructions, Docker verification, and remote playtest pending |
 
 ## Repository

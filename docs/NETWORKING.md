@@ -1,11 +1,20 @@
 # Private multiplayer development
 
-The server owns lobby membership and the 30 Hz Rapier movement tick. It sends
-only current player positions, yaw, a minimal movement state and acknowledged
-input sequences at 15 Hz. Lobby state changes send a separate small message.
-Clients send controls (no position, health, or rewards), predict movement, replay
-unacknowledged inputs after a snapshot, and smooth remote coordinates. Dormant
-inputs expire after 250 ms. Blank avatars are original geometry.
+The server owns lobby membership and the 30 Hz Rapier movement tick. At a
+target 15 Hz it emits one personalized, replaceable snapshot per connected
+player. The snapshot contains the public world, public teammate status, and
+exactly one private equipment/credit record: the recipient's. It does not send
+a second volatile event that can be dropped behind the world packet. A later
+snapshot heals a lost packet; stale frames are ignored. Lobby changes have
+their own event.
+
+Clients send controls, not positions, health, ammunition, or rewards.
+Movement is latest-wins; inputs older than 250 ms expire. A separate ordered
+window of up to 16 pending actions carries equip, reload, jump, and interaction
+presses. Clients repeat unacknowledged actions until the server consumes them.
+The server accepts only contiguous IDs and rotates an input epoch at session
+boundaries so delayed packets cannot run again in a new match. Movement
+prediction, reconciliation, and remote interpolation remain client-side.
 
 A random 40-bit invitation code identifies a room. The resume token is separate
 and stored in the joining tab's session storage; it is never in the public invite.
@@ -13,7 +22,10 @@ Membership and ready status are server state. The in-memory server holds seats
 for 60 seconds after disconnect; restarting it removes all rooms. Rooms and
 connections are capped. Zod validation and exact-origin checks apply on the
 server. Origins are not player authentication; invitation and session checks
-remain necessary.
+remain necessary. A token cannot take over a connected seat. When a host
+disconnects, a connected teammate takes over; a detached seat can resume
+without reclaiming host. Explicit leave removes the seat and revokes its token.
+Expiry cleans up the abandoned seat and its physics actor.
 
 ## Remote acceptance (not yet run)
 

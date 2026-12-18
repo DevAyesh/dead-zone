@@ -66,3 +66,12 @@ checks passed at the M4 revision, including the solo first-wave smoke test.
 - The rendered yard was visually inspected in Chromium. These runs use software
   graphics on cloud Linux, not ordinary hardware FPS benchmarks. No external
   playtest, deployed build, professional rigging, or hardware audio check.
+
+## Gameplay stabilization
+
+See the [bug-fix report](BUGFIX_REPORT.md) for the baseline SHA, before/after
+evidence, command results, and what remains unverified. Deterministic survival
+fixtures, independent browser contexts, and human playtests are separate
+evidence levels. Reproduce the local restart soak with
+`node --import tsx scripts/soak.mjs`; it binds to loopback and starts four
+independent WebSocket clients, not rendering clients.
