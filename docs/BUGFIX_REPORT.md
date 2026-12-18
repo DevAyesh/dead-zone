@@ -24,7 +24,7 @@ binary. CI installs Playwright's standard Chromium.
 | BUG-04 | P0 | Lose a solo run, return to menu, enter training. In Chromium, stale defeated state left HP 0/armor 0 and prevented movement. | Explicit session modes and common reset for position/look, gear, operation, input, overlays, audio and actors. Same browser scenario with accelerated simulation through actual defeat (no state injection) returned HP 100/armor 25 and movement; keyboard pause/resume also passed independently. Explicit room leave releases the seat. | `client/src/main.ts`, `client/src/audio.ts`, `client/src/online.ts`, `server/src/rooms.ts`, `tests/browser/sessions.spec.ts`, `tests/room-leave.test.ts` |
 | BUG-05 | P1 | Set sensitivity 10, reload: value returned to 4. Old preferences were runtime-only. | Validated versioned local storage, defaults/reset, corrupt/unavailable storage fallback. Chromium persisted 10 through refresh, and independent solo and WebSocket-room checks exercised preferences including isolated host/guest crosshair. | `client/src/settings.ts`, `client/src/settings-panel.ts`, `client/src/main.ts`, `client/src/audio.ts`, `tests/preferences.test.ts`, `tests/browser/preferences.spec.ts` |
 | Lifecycle | High | Duplicate active resume reported an expired session; host authority did not transfer promptly. | Live duplicate has its own error. Earliest connected seat takes host on departure, disconnected actor stops accepting input, expiry cleans up physics, leave revokes token. Teammates see public health, armor, downed/revive and connection status. | `server/src/rooms.ts`, `client/src/online.ts`, `client/src/main.ts`, `tests/rooms.test.ts` |
-| Layout | Medium | Menu overflowed by 62/62/55/0 CSS pixels at 1366×768, 1920×1080, 1280×720 and 1024×768. | Responsive wordmark and menu sizing. Isolated Chromium layout run passed 4/4: zero overflow and non-overlapping visible HUD. | `client/src/style.css`, `tests/browser/layout.spec.ts` |
+| Layout | Medium | Menu overflowed by 62/62/55/0 CSS pixels at 1366×768, 1920×1080, 1280×720 and 1024×768. | Responsive wordmark and menu sizing. Local Chromium layout passed 4/4: zero overflow and non-overlapping HUD. Hosted CI detected an additional font/layout difference; a follow-up constrains the wordmark and leaves more room. | `client/src/style.css`, `tests/browser/layout.spec.ts` |
 
 ## 7. Automated command results
 
@@ -38,7 +38,12 @@ The stabilization checkout passed `npm ci`, `npm run typecheck`, `npm test`
 (41 tests in 11 files) and `npm run build`. Production JS: 3,000.93 kB
 (1,039.77 kB gzip); CSS: 4.67 kB (1.66 kB gzip). A GitHub Actions workflow
 is configured for locked install, TypeScript, Vitest, Vite build, and Chromium
-with retained failure reports. Local runs and hosted CI are separate.
+with retained failure reports. The integrated local suite passed 16/16 in
+8.1 min. The first [hosted CI run](https://github.com/DevAyesh/dead-zone/actions/runs/50245366076)
+passed install, typecheck, Vitest, build and all 12 non-layout browser cases,
+but exposed 19–20 CSS px of menu overflow in standard Chromium at all four
+resolutions. The follow-up leaves extra room for system font metrics and
+constrains the heading to the menu width. Final CI is tracked on the PR.
 
 ## 8. Multiplayer evidence
 
@@ -46,10 +51,14 @@ Socket tests use distinct real WebSocket connections, not fake players. They
 cover own equipment, room privacy/capacity, host permissions/migration, leave,
 reconnect, input validation, and synchronized combat/waves. Server-side
 expiry uses an injected clock; it is not a claim about browser timer timing.
-The scoped Chromium room restart/leave test passed. A separate real-socket
+The scoped Chromium training-room restart/leave test passed. The integrated
+Chromium suite independently verified actual online survival defeat, return to
+the same lobby, fresh training, and explicit leave. Two and four independent
+browser contexts used real WebSockets: both tested their own equipment; the
+two-player case also verified movement, ammo/reload, refresh/resume, and the
+survival case confirmed damage in both the local and observer HUDs. A real-socket
 regression accelerated the simulation timer, observed defeat without altering
-player state, reset the same room, and confirmed fresh training. The browser
-suite also exercises joining, readiness, movement, gear, reconnect and damage. Operation fixtures
+player state, reset the same room, and confirmed fresh training. Operation fixtures
 exercise downed/revival, purchases and extraction: they do not stand in for a
 full browser playthrough. See [QA history](QA.md) and [limits](KNOWN_ISSUES.md).
 
@@ -94,13 +103,13 @@ NOT TESTED means no reliable evidence was collected.
 | Ordered, bounded one-time actions and server authority | PASS | Red/green integration, sequence/epoch and stale/duplicate tests. |
 | Navigable stationary paths and no reproducible stalls in matrix | PASS | 162/162; dynamic obstacles/crowds and unreachable goals remain partial. |
 | Defeat → fresh training; pause/resume; training → survival | PASS | Independent Chromium runs through actual game flow. |
-| Restart, all mode transitions, lobby return | PARTIAL | Training room lifecycle and fixtures; full defeat/extraction-to-lobby playthrough not established. |
+| Restart, all mode transitions, lobby return | PARTIAL | Room training restart and survival defeat→lobby passed; online victory→next match not established. |
 | Typed settings persistence, validation, default reset and presets | PASS | Vitest and Chromium; independent settings per browser. |
 | Physical audio and fullscreen behavior | NOT TESTED | Fullscreen requires a genuine gesture; verify on a desktop. |
 | Private rooms, isolation, capacity, host rules, expiry, valid reconnect/departure | PASS | Real socket assertions and browser subsets. Full cross-network latency behavior not established. |
 | Teammate HUD and downed authority | PARTIAL | Browser damage and deterministic operation checks are separate. Full live revive/reconnect sequence needs a playtest. |
 | Relay, credits/purchases, Warden progress, revival, extraction | PARTIAL | Unit/integration coverage; no complete four-player browser playthrough. |
-| Four desktop layouts and screenshots | PASS | Chromium dimensions and test images. |
+| Four desktop layouts and screenshots | PARTIAL | Local Chromium passed 4/4 and captured screenshots; see the PR for the hosted rerun after the font fix. |
 | 30 Hz simulation / 15–20 Hz snapshots sustained in measured load | FAIL | Configured 30/15. Contended cloud soak measured less; repeat in isolation. |
 | No significant restart leak | PARTIAL | Bounded four-socket server soak; no long browser or production soak. |
 | Physical GPU 60/30 FPS targets | NOT TESTED | SwiftShader is not target hardware. |
@@ -109,14 +118,14 @@ NOT TESTED means no reliable evidence was collected.
 | Docker, Windows, Vercel/Tailscale, public deployment | NOT TESTED | Not authorized to deploy. |
 | CI configuration and QA documentation | PASS | Workflow and docs checked in; CI execution tracked separately. |
 | Baseline console and bundle record; before/after evidence | PASS | Included above and in browser artifacts. |
-| Branch push and pull request | PARTIAL | See repository PR status and commits tab for publication and CI. |
+| Branch push and pull request | PASS | [PR #17](https://github.com/DevAyesh/dead-zone/pull/17) opened; no direct push to main and no merge. |
 
 ## 11–15. Commits, branch, PR, milestone assessment, next steps
 
 Branch: `fix/multiplayer-gameplay-stability` based on `main`. See the
 [commit history](https://github.com/DevAyesh/dead-zone/compare/main...fix/multiplayer-gameplay-stability)
 for individual changes to networking, input, AI, game, settings, room lifecycle,
-performance, tests, CI and documentation. PR title:
+performance, tests, CI and documentation. [PR #17](https://github.com/DevAyesh/dead-zone/pull/17):
 **fix: stabilize multiplayer synchronization, enemy AI and gameplay lifecycle**.
 Do not publish directly to main, merge automatically, or close milestone issues.
 
