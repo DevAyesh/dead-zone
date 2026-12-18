@@ -20,6 +20,15 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1280, 720], [1024, 76
     }))
     expect(overflow.document).toBeLessThanOrEqual(0)
     expect(overflow.menu).toBeLessThanOrEqual(0)
+    await testInfo.attach('horizontal-overflow-css-px', {
+      body: JSON.stringify(overflow),
+      contentType: 'application/json'
+    })
+    if (width === 1366) {
+      const path = testInfo.outputPath('training-menu-1366x768.png')
+      await page.screenshot({ path })
+      await testInfo.attach('training-menu-1366x768', { path, contentType: 'image/png' })
+    }
 
     await play.click()
     const controls = await bounds(page.locator('#controls'))
