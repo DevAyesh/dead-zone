@@ -20,7 +20,7 @@ export const defaultGear=():Gear=>({active:'pistol',
  rounds:Object.fromEntries(agents.map(x=>[x,tuning[x].capacity])) as Gear['rounds'],
  reserve:Object.fromEntries(agents.map(x=>[x,tuning[x].stock])) as Gear['reserve'],
  cooldown:0,reloadTicks:0,health:100,shield:25,kits:2,action:Action.None,effect:0})
-export type Target={id:string;x:number;y:number;z:number;hp:number;reset:number;kind?:'infected'|'brute'|'warden';maxHp?:number}
+export type Target={id:string;x:number;y:number;z:number;hp:number;reset:number;kind?:'infected'|'brute'|'warden'|'player';maxHp?:number}
 const fixture=[{id:'A',x:0,y:1.62,z:5.5},{id:'B',x:3.2,y:1.56,z:-3.8},{id:'C',x:-3.4,y:1.68,z:-10.2}]
 export function makeRange():Target[]{return fixture.map(t=>({...t,hp:80,reset:0}))}
 export function advanceRange(targets:Target[]){for(const t of targets)if(t.hp===0&&--t.reset<=0)t.hp=80}
@@ -34,14 +34,14 @@ function slab(p:Vector,v:Vector,b:Box) {
  }
  return l
 }
-function lineHit(p:Vector,d:Vector,reach:number,targets:Target[]){
+function lineHit(p:Vector,d:Vector,reach:number,targets:Target[],geometry:readonly Box[]){
  let best=reach,target:Target|undefined
- for(const b of facility)best=Math.min(best,slab(p,d,b))
+ for(const b of geometry)best=Math.min(best,slab(p,d,b))
  for(const t of targets){
   if(t.hp<=0)continue
   const x=t.x-p.x,y=t.y-p.y,z=t.z-p.z,along=x*d.x+y*d.y+z*d.z
   if(along<0||along>=best)continue
-  const radius=t.kind==='warden'?.82:t.kind==='brute'?.63:t.kind==='infected'?.54:.435
+  const radius=t.kind==='warden'?.82:t.kind==='brute'?.63:t.kind==='infected'?.54:t.kind==='player'?.55:.435
   if(x*x+y*y+z*z-along*along>radius*radius)continue
   target=t;best=along
  }
@@ -51,7 +51,7 @@ export function applyIncoming(g:Gear,damage:number){
  const absorbed=Math.min(g.shield,damage);g.shield-=absorbed;g.health=Math.max(0,g.health-(damage-absorbed))
 }
 function effect(g:Gear,action:Action){g.effect++;g.action=action}
-export function stepGear(g:Gear,i:ActionInput,p:Vector,targets:Target[]){
+export function stepGear(g:Gear,i:ActionInput,p:Vector,targets:Target[],geometry:readonly Box[]=facility,onHit?:(target:Target,dmg:number)=>void){
  if(g.cooldown>0)g.cooldown--
  if(g.health<=0){g.reloadTicks=0;return}
  if(g.reloadTicks>0&&--g.reloadTicks===0){
@@ -72,7 +72,8 @@ export function stepGear(g:Gear,i:ActionInput,p:Vector,targets:Target[]){
  const eye={...p,y:p.y+(i.crouch?.26:.65)}
  for(const angle of r.pattern){
   const yaw=i.yaw+angle,c=Math.cos(i.pitch)
-  const t=lineHit(eye,{x:-Math.sin(yaw)*c,y:Math.sin(i.pitch),z:-Math.cos(yaw)*c},r.reach,targets)
+  const t=lineHit(eye,{x:-Math.sin(yaw)*c,y:Math.sin(i.pitch),z:-Math.cos(yaw)*c},r.reach,targets,geometry)
+  if(t&&onHit){onHit(t,r.power);continue}
   if(t){t.hp=Math.max(0,t.hp-r.power);if(!t.hp)t.reset=75}
  }
 }

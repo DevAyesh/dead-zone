@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('the in-game loadout follows the actual equipment slot', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?legacy=1')
   await page.getByRole('button', { name: 'Enter training yard' }).click()
   const slots = page.getByRole('list', { name: 'Equipment' })
   await expect(slots.getByRole('listitem')).toHaveCount(7)

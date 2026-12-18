@@ -2,7 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { facility, landmarks } from '../../shared/src/facility'
 const mineral=0x3e5660, ink=0x1c2b33
-export function stageFacility(scene:T.Scene) {
+export function stageFacility(scene:T.Object3D) {
  const decorated=new T.Group();decorated.name='Foundry 07 — visual layer';scene.add(decorated)
  const geo=new T.BoxGeometry(1,1,1)
  const surface=new T.MeshStandardMaterial({color:mineral,roughness:.83,metalness:.26})

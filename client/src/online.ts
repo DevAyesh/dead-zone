@@ -7,7 +7,7 @@ const safeStore = {
  write(v:{code:string;token:string}){try{sessionStorage.setItem('deadzone-room-v1',JSON.stringify(v))}catch{}},
  clear(){try{sessionStorage.removeItem('deadzone-room-v1')}catch{}}
 }
-export function bindOnline(onRoomChanged:()=>void):Online {
+export function bindOnline(onRoomChanged:()=>void,practice=false):Online {
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T
  const roomView=el('room-view'), message=el('room-status'), list=el('room-players'), info=el('live-status')
  const nickname=el<HTMLInputElement>('nickname'), code=el<HTMLInputElement>('room-code'), difficulty=el<HTMLSelectElement>('difficulty')
@@ -21,14 +21,15 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   el('room-entry').hidden=Boolean(room)
   if(!room){info.textContent='';delete info.dataset.transport;onRoomChanged();return}
   leave.disabled=leaving||!socket?.connected
-  el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode==='survival'&&!canReturn)
+  el('room-return').hidden=room.host!==id||room.phase!=='playing'||(room.mode!=='training'&&!canReturn)
   const mine=room.players.find(p=>p.id===id), host=room.host===id
   el('room-title').textContent='Room '+room.code
   el('room-title').dataset.code=room.code
   ready.hidden=room.phase!=='lobby'
   ready.disabled=!socket?.connected
   ready.textContent=mine?.ready?'Not ready':'Ready'
-  start.hidden=!host||room.phase!=='lobby';start.disabled=!socket?.connected||room.players.some(p=>!p.ready||!p.connected)
+  start.hidden=!host||room.phase!=='lobby';start.disabled=!socket?.connected||(room.mode==='deathmatch'&&room.players.length<2)||room.players.some(p=>!p.ready||!p.connected)
+  el('legacy-room-options').hidden=room.mode==='deathmatch'
   difficulty.disabled=!host||room.phase!=='lobby'||!socket?.connected
   difficulty.value=room.difficulty;mode.value=room.mode;mode.disabled=difficulty.disabled
   list.replaceChildren(...room.players.map(p=>{
@@ -90,7 +91,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   socket.on('room',(v:Room)=>{if(room&&v.code===room.code){if(v.phase!==room.phase){reset=true;canReturn=false;lastFrame=-1}room=v;draw()}})
   socket.on('snapshot',(v:Snapshot)=>{if(room?.phase==='playing'&&id&&id===v.you?.id&&v.frame>lastFrame){
    lastFrame=v.frame
-   const c=Boolean(v.operation&&['lost','extracted'].includes(v.operation.phase))
+   const c=v.deathmatch?.phase==='results'||Boolean(v.operation&&['lost','extracted'].includes(v.operation.phase))
    if(c!==canReturn){canReturn=c;draw()}
    handle(v)
   }})
@@ -121,7 +122,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   busy=true;message.textContent='Connecting…'
   try{
    if(!await ensure()){message.textContent='Can’t reach the multiplayer server.';return}
-   const payload=event==='join'?{nickname:nickname.value,code:code.value}:{nickname:nickname.value}
+   const payload=event==='join'?{nickname:nickname.value,code:code.value}:{nickname:nickname.value,...(practice?{practice:true}:{})}
    const r=await ack<Admission>(event,payload)
    if(r.ok)accept(r.data);else message.textContent=r.error
   }finally{busy=false}

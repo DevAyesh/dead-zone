@@ -24,7 +24,7 @@ test('a real solo defeat returns to a fresh, movable training yard',async({page}
   const base=performance.now(), raf=window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame=cb=>raf(time=>cb(base+(time-base)*30))
  })
- await page.goto('/')
+ await page.goto('/?legacy=1')
  await page.getByLabel('Solo difficulty').selectOption('veteran')
  await page.getByRole('button',{name:'Solo survival'}).click()
  await expect(page.getByRole('heading',{name:'Operation lost'})).toBeVisible({timeout:50000})
@@ -38,7 +38,7 @@ test('a real solo defeat returns to a fresh, movable training yard',async({page}
 test('pausing retains a healthy session, but going back to menu resets it',async({page})=>{
  // This lifecycle check also exercises the supported no-pointer-lock path.
  await page.addInitScript(()=>{Object.defineProperty(HTMLElement.prototype,'requestPointerLock',{value:undefined,configurable:true})})
- await page.goto('/')
+ await page.goto('/?legacy=1')
  await page.getByRole('button',{name:'Enter training yard'}).click()
  await page.keyboard.press('2')
  const gear=page.locator('#gear-status'), view=page.locator('#viewport')
@@ -65,7 +65,7 @@ test('pausing retains a healthy session, but going back to menu resets it',async
 
 test('a real WebSocket room can restart and leave for fresh solo training',async({page})=>{
  await page.addInitScript(()=>{Object.defineProperty(HTMLElement.prototype,'requestPointerLock',{value:undefined,configurable:true})})
- await page.goto('/')
+ await page.goto('/?legacy=1')
  await page.getByLabel('Nickname').fill('Host')
  await page.getByRole('button',{name:'Create room'}).click()
  await expect(page.locator('#room-title')).toHaveText(/Room [A-F0-9]{10}/)
@@ -105,7 +105,7 @@ test('a real WebSocket room can restart and leave for fresh solo training',async
 
 test('a real room defeat can return to the lobby, restart and leave for solo training',async({page})=>{
  test.setTimeout(150000)
- await page.goto('/')
+ await page.goto('/?legacy=1')
  await page.getByLabel('Nickname').fill('Host')
  await page.getByRole('button',{name:'Create room'}).click()
  await expect(page.locator('#room-title')).toHaveText(/Room [A-F0-9]{10}/)

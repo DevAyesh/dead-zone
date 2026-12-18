@@ -12,7 +12,7 @@ async function walkIntoWarning(page:Page){
 
 test('solo relay guard loads and warns before the first shot',async({page},info)=>{
  await page.addInitScript(()=>Object.defineProperty(HTMLElement.prototype,'requestPointerLock',{value:undefined,configurable:true}))
- await page.goto('/')
+ await page.goto('/?legacy=1')
  await page.getByRole('button',{name:'Solo survival'}).click()
  await expect(guard(page)).toHaveAttribute('data-assets','ready',{timeout:45000})
  await walkIntoWarning(page)
@@ -30,7 +30,7 @@ test('two actual players receive the same relay guard shot and damage update',as
   const [host,guest]=await Promise.all([hc.newPage(),gc.newPage()])
   const sockets=[false,false]
   ;[host,guest].forEach((p,i)=>p.on('websocket',s=>{if(s.url().includes('transport=websocket'))sockets[i]=true}))
-  await Promise.all([host.goto('/'),guest.goto('/')])
+  await Promise.all([host.goto('/?legacy=1'),guest.goto('/?legacy=1')])
   await host.getByLabel('Nickname').fill('Host')
   await host.getByRole('button',{name:'Create room'}).click()
   await expect(host.locator('#room-title')).toHaveText(/Room [A-F0-9]{10}/)

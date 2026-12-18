@@ -454,3 +454,15 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 .security-meter { display:block; position:relative; height:3px; margin-top:.33rem; background:#88807066 }
 .security-meter::after { content:''; position:absolute; inset:0; background:#ffcf91; transform-origin:left; transform:scaleX(var(--charge,0)) }
 .security-meter[hidden] { display:none }
+
+/* Deathmatch readouts stay in the mission corner, clear of the reticle. */
+#dm-status,#dm-spawn,#dm-scores { background:var(--readout); padding:.42rem .55rem; margin-top:.3rem; border-right:2px solid var(--gold) }
+#dm-status { color:#ffce88; font-weight:700; font-variant-numeric:tabular-nums }
+#dm-spawn { color:#d9f3f1; font-weight:600 }
+#dm-scores { border-collapse:separate; border-spacing:.52rem .22rem; font-variant-numeric:tabular-nums; max-width:100%; color:#ecf3ee }
+#dm-scores td:first-child { overflow-wrap:anywhere; min-width:0 }
+#dm-scores tr[data-own] { color:#ffd098 }
+html:not([data-legacy-qa]) .solo-options,
+html:not([data-legacy-qa]) #solo-survival,
+html:not([data-legacy-qa]) .legacy-control,
+#dm-status[hidden],#dm-spawn[hidden],#dm-scores[hidden],#legacy-room-options[hidden],#play[hidden] { display:none }

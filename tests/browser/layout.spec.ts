@@ -10,7 +10,7 @@ async function bounds(locator: Locator) {
 for (const [width, height] of [[1366, 768], [1920, 1080], [1280, 720], [1024, 768]]) {
   test(`training menu and HUD fit at ${width}×${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height })
-    await page.goto('/')
+    await page.goto('/?legacy=1')
     const play = page.getByRole('button', { name: 'Enter training yard' })
     await expect(play).toBeEnabled({ timeout: 20000 })
     await expect(play).toBeInViewport()

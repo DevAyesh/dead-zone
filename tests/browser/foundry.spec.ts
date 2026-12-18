@@ -2,7 +2,7 @@ import { expect,test } from '@playwright/test'
 test('loads the original Foundry landmarks into the playable scene',async({page})=>{
  const errors:string[]=[]
  page.on('pageerror',e=>errors.push(e.message))
- await page.goto('/')
+ await page.goto('/?legacy=1')
  const viewport=page.locator('#viewport')
  await expect(viewport).toHaveAttribute('data-assets','ready',{timeout:20000})
  const start=page.getByRole('button',{name:'Enter training yard'})

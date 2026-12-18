@@ -30,7 +30,7 @@ function measure(child, task) {
 async function server() {
   const { setupRooms } = await import(pathToFileURL(join(cwd, 'server/src/rooms.ts')).href)
   const http = createServer()
-  const rooms = setupRooms(http, [origin])
+  const rooms = setupRooms(http, [origin], Date.now, {defaultMode:'training',allowLegacy:true})
   const histogram = monitorEventLoopDelay({resolution: 5})
   histogram.enable()
   process.on('message', async ({id, task}) => {

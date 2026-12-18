@@ -1,3 +1,4 @@
+import { deathmatchFacility,deathmatchBounds } from '../../shared/src/deathmatch-map'
 import { agents, itemLabels, tuning, type Gear, type Item } from '../../shared/src/combat'
 import { facility, bounds } from '../../shared/src/facility'
 import { EXTRACTION, SUPPLY, SUPPLY_COST, RELAY } from '../../shared/src/operation'
@@ -76,20 +77,25 @@ export function mountGear(status: HTMLElement) {
 export function mountNavigation(){
   const map=byId('plan') as HTMLCanvasElement
   const c=map.getContext('2d')!
-  const scale=map.width/(bounds.z*2+4)
-  c.translate(map.width/2,map.height/2)
-  c.scale(scale,scale)
-  c.fillStyle='#a6dce320'
-  for(let i=-20;i<=20;i+=5){
-    c.fillRect(-22,i,44,.1)
-    c.fillRect(i,-22,.1,44)
+  function background(annex:boolean) {
+    const size=annex?deathmatchBounds:bounds
+    const boxes=annex?deathmatchFacility:facility
+    const scale=map.width/(size.z*2+4)
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,map.width,map.height)
+    c.translate(map.width/2,map.height/2);c.scale(scale,scale)
+    c.fillStyle='#a6dce320'
+    for(let i=-size.z;i<=size.z;i+=5){
+      c.fillRect(-size.x,i,size.x*2,.1)
+      c.fillRect(i,-size.z,.1,size.z*2)
+    }
+    for(const b of boxes){
+      if(b.y<0)continue
+      c.fillStyle=b.material==='crate'?'#a69a7d':'#9caeaf'
+      c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
+    }
+    return {scale,image:c.getImageData(0,0,map.width,map.height)}
   }
-  for(const b of facility){
-    if(b.y<0)continue
-    c.fillStyle=b.material==='crate'?'#a69a7d':'#9caeaf'
-    c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
-  }
-  const base=c.getImageData(0,0,map.width,map.height)
+  let {scale,image:base}=background(false),isAnnex=false
   const arrow=byId('map-player'), heading=byId('heading'), bearings=byId('bearings')
   const cardinal=['N','NE','E','SE','S','SW','W','NW']
   for(let i=-3;i<=11;i++){
@@ -101,12 +107,16 @@ export function mountNavigation(){
   const hint=byId('interaction')
   let lastHeading=-1, lastPhase=''
   return (x:number,z:number,yaw:number,phase='training',living=true)=>{
-    const atSupply=phase!=='training' && living && Math.hypot(x-SUPPLY.x,z-SUPPLY.z)<=SUPPLY.radius
+    if((phase==='deathmatch')!==isAnnex){
+      isAnnex=phase==='deathmatch';({scale,image:base}=background(isAnnex));lastPhase=''
+      map.setAttribute('aria-label',isAnnex?'Foundry Annex floor plan':'Foundry 07 floor plan')
+    }
+    const atSupply=phase!=='training'&&phase!=='deathmatch' && living && Math.hypot(x-SUPPLY.x,z-SUPPLY.z)<=SUPPLY.radius
     const action=atSupply?'[E] Resupply · '+SUPPLY_COST+' credits':''
     if(hint.textContent!==action)hint.textContent=action
     if(lastPhase!==phase){
       c.putImageData(base,0,0)
-      if(phase!=='training'){
+      if(phase!=='training'&&phase!=='deathmatch'){
         for(const zone of [SUPPLY,phase==='extracting'?EXTRACTION:RELAY]){
           c.fillStyle=zone===SUPPLY?'#ffc259':'#6afadf'
           c.beginPath();c.arc(zone.x,zone.z,1.25,0,2*Math.PI);c.fill()

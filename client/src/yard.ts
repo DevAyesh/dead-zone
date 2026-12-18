@@ -13,7 +13,7 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
 }
 
 // The panorama moves with the eye. Only the playable geometry has parallax.
-export function createYard(scene: T.Scene) {
+export function createYard(scene: T.Object3D) {
   const loader = new T.TextureLoader()
   const clouds = loader.load('/refinery.webp')
   clouds.colorSpace = T.SRGBColorSpace

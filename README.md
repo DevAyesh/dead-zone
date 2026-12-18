@@ -1,8 +1,8 @@
 # Project Deadzone
 
-A desktop-browser co-op survival shooter set in **Foundry 07**, an abandoned industrial research facility. Train solo or play in a private room with up to four players. Defend the relay, survive five waves, defeat the Warden, and hold the extraction zone.
+An original desktop-browser **free-for-all deathmatch** set in **Foundry Annex**. Create a private room for 2–4 players, explore a 60 × 64 m industrial arena with two walk-through buildings, and play until a player reaches 10 eliminations or the five-minute timer expires.
 
-**Status: playable prototype.** Movement, private rooms, arcade combat, and the survival loop are implemented. The Foundry art and audio have had a first pass. No public server is running.
+**Status: playable prototype.** This is PvP, not battle royale: eliminated players return after a short respawn. No zombie waves, solo survival, or public server in the normal game. Touch controls and cross-network performance are not yet verified.
 
 ## Run locally
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open `http://127.0.0.1:5173`. Choose **Enter training yard** to try the controls or **Solo survival** to start a run. Solo mode does not need the multiplayer server.
+Open `http://127.0.0.1:5173` once both the client and backend are running.
 
 ### Play with another browser on the same computer
 
@@ -25,7 +25,7 @@ Open `http://127.0.0.1:5173`. Choose **Enter training yard** to try the controls
 
 2. Check `http://127.0.0.1:4100/health`. Then open the game in two separate browser profiles or one regular and one private window.
 3. Enter nicknames. Create a private room in one browser and join using its code in the other.
-4. Choose **Training** or **Survival**, ready up, then start as host. Select **Enter match** in both browsers. Refreshing the same tab can restore its seat within 60 seconds.
+4. Ready up and select **Start match** as host. Each player selects **Enter match**. The scoreboard shows eliminations and deaths. Refreshing the same tab can restore its seat within 60 seconds.
 
 The local client forwards WebSockets to port 4100. For a separately hosted client, copy the settings you need from [client/.env.example](client/.env.example) and [server/.env.example](server/.env.example). Set `VITE_SERVER_URL` before building the client and allow its exact origin on the backend. See the [networking and remote test guide](docs/NETWORKING.md). This localhost setup does not expose the game to friends on another network.
 
@@ -36,10 +36,9 @@ The local client forwards WebSockets to port 4100. For a separately hosted clien
 | WASD, mouse | Move and aim. Drag to look if pointer lock is unavailable. |
 | Shift, Space, C | Sprint, jump, and crouch. Crouch lowers the view and speed; it does not shrink the collision capsule yet. |
 | Click, R, 1–7 | Use equipment, reload, or switch slots. |
-| E | Use credits at the amber supply ring. Hold E near a downed teammate to revive them. |
-| Esc | Pause solo play or release the cursor in multiplayer. |
+| Esc | Open the menu and release the cursor; the match continues. |
 
-Walk over supply crates to collect them. After defeating the Warden, bring the surviving team to the green extraction ring and hold it to finish. The host can return the room to the lobby. Use **Leave room** to release your seat and return to solo play. If a host disconnects, the next connected player takes over.
+Eliminated players return after two seconds and have one second of spawn protection. The host can return everyone to the lobby once results are shown. Use **Leave room** to release your seat. If a host disconnects, the next connected player takes over.
 
 Open **Settings** from the menu or pause screen to change sensitivity, field of view, audio, quality, crosshair and motion. Preferences are saved in this browser. Fullscreen is a separate action because browsers require a click or keypress.
 
@@ -55,13 +54,7 @@ npm run e2e
 
 See the [stabilization report](docs/BUGFIX_REPORT.md) for verified results, [QA history](docs/QA.md), and [known issues](docs/KNOWN_ISSUES.md). Local WebSocket tests do not establish cross-network stability, Windows support or hardware frame rates.
 
-| Milestone | Status |
-| --- | --- |
-| [M1–M5](https://github.com/DevAyesh/dead-zone/issues?q=is%3Aissue+is%3Aopen) | Playable prototype: movement, rooms, combat, waves, and extraction |
-| [M6](https://github.com/DevAyesh/dead-zone/issues/6) | First art and audio pass; expanded interiors and production rigs still open |
-| [M7](https://github.com/DevAyesh/dead-zone/issues/7) | Settings and desktop layout checks added; accessibility and UI polish remain |
-| [M8](https://github.com/DevAyesh/dead-zone/issues/8) | Regression coverage and a local restart soak added; hardware and cross-network testing remain |
-| [M9](https://github.com/DevAyesh/dead-zone/issues/9) | Final deployment instructions, Docker verification, and remote playtest pending |
+Existing survival and training checks are retained as **historical regression fixtures** in the test harness. The production menu and server do not offer those modes. Current priorities: finish player animation and touch controls, measure performance on real hardware, and verify an external private match before hosting.
 
 ## Repository
 

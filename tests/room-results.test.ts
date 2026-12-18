@@ -10,7 +10,7 @@ it('returns a defeated survival room to the lobby and clears the finished operat
  vi.useFakeTimers({toFake:['setInterval']})
  const server=createServer()
  const origin='http://localhost:5173'
- const rooms=setupRooms(server,[origin])
+ const rooms=setupRooms(server,[origin],Date.now,{defaultMode:'training',allowLegacy:true})
  let client:Socket|undefined
  try{
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve))

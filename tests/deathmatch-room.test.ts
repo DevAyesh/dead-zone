@@ -1,0 +1,56 @@
+import { createServer } from 'node:http'
+import { io,type Socket } from 'socket.io-client'
+import { expect,it } from 'vitest'
+import { setupRooms } from '../server/src/rooms'
+import { idle,type Admission,type Reply,type Snapshot } from '../shared/src/protocol'
+
+it('real sockets play deathmatch, share scores, and respawn by server rules',async()=>{
+ const http=createServer(),origin='http://localhost:5173'
+ const roomserver=setupRooms(http,[origin],Date.now,{defaultMode:'deathmatch',allowLegacy:false})
+ const sockets:Socket[]=[]
+ try{
+  await new Promise<void>(resolve=>http.listen(0,'127.0.0.1',resolve))
+  const addr=http.address()
+  if(!addr||typeof addr==='string')throw Error('Test server did not bind')
+  async function connect(){
+   const s=io('http://127.0.0.1:'+((addr as {port:number}).port),{transports:['websocket'],reconnection:false,forceNew:true,extraHeaders:{Origin:origin}})
+   sockets.push(s);await new Promise<void>((r,j)=>{s.once('connect',r);s.once('connect_error',j)});return s
+  }
+  const host=await connect(),guest=await connect()
+  async function ack<T>(s:Socket,event:string,value:unknown){
+   return await new Promise<Reply<T>>((r,j)=>s.timeout(1500).emit(event,value,(err:Error|null,reply:Reply<T>)=>err?j(err):r(reply)))
+  }
+  const first=await ack<Admission>(host,'create',{nickname:'Alpha',practice:true})
+  if(!first.ok)throw Error(first.error)
+  expect(first.data.room.mode).toBe('deathmatch')
+  const joined=await ack<Admission>(guest,'join',{nickname:'Bravo',code:first.data.room.code})
+  if(!joined.ok)throw Error(joined.error)
+  expect((await ack(host,'mode','survival')).ok).toBe(false)
+  expect((await ack(host,'ready',true)).ok).toBe(true)
+  expect((await ack(guest,'ready',true)).ok).toBe(true)
+  const last=new Map<Socket,Snapshot>()
+  for(const p of [host,guest])p.on('snapshot',(v:Snapshot)=>last.set(p,v))
+  expect((await ack(host,'start',null)).ok).toBe(true)
+  const wait=()=>new Promise<void>(r=>setTimeout(r,55))
+  async function until(ok:()=>boolean,pump=()=>{}){
+   const end=Date.now()+10000
+   while(!ok()&&Date.now()<end){pump();await wait()}
+   expect(ok()).toBe(true)
+  }
+  await until(()=>!!last.get(host)?.deathmatch&&!last.get(guest)?.deathmatch?.rows.find(r=>r.id===joined.data.id)?.protected)
+  const epoch=last.get(host)!.you.inputEpoch
+  let seq=0
+  await until(()=>last.get(host)?.deathmatch?.rows.find(r=>r.id===first.data.id)?.kills===1,()=>{
+   host.emit('input',{...idle(++seq),epoch,fire:true})
+  })
+  await until(()=>last.get(guest)?.deathmatch?.rows.find(r=>r.id===joined.data.id)?.deaths===1)
+  expect(last.get(guest)?.wave).toBeUndefined()
+  expect(last.get(guest)?.operation).toBeUndefined()
+  expect(last.get(guest)?.you.gear.health).toBe(0)
+  await until(()=>last.get(guest)?.you.gear.health===100)
+  expect(last.get(guest)?.deathmatch?.rows.find(r=>r.id===joined.data.id)?.deaths).toBe(1)
+ }finally{
+  for(const s of sockets)s.disconnect()
+  await roomserver.close()
+ }
+},25000)

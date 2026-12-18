@@ -1,4 +1,9 @@
+import {createDeathmatchArena} from './deathmatch-arena'
+import {deathmatchFacility,deathmatchMapName,deathmatchSpawns} from '../../shared/src/deathmatch-map'
+import type {DeathmatchView} from '../../shared/src/deathmatch'
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
 import { agents, defaultGear, makeRange, advanceRange, stepGear, isFire, type Gear, type Target } from '../../shared/src/combat'
@@ -19,6 +24,8 @@ import { mountGear, mountNavigation } from './hud'
 const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!
 const playLabel=play.querySelector('span')!
 const closeTools=bindMenuTools(overlay)
+const legacyQa=import.meta.env.VITE_DEADZONE_LEGACY_QA==='1'&&new URLSearchParams(location.search).get('legacy')==='1'
+if(legacyQa)document.documentElement.dataset.legacyQa='true'
 const matchMode=document.querySelector<HTMLElement>('#match-mode')!
 type Session =
  | {mode:'menu'|'training'}
@@ -41,14 +48,18 @@ async function init() {
  s.add(key)
  renderer.shadowMap.autoUpdate=false
  renderer.shadowMap.type=T.PCFShadowMap
- const yard=createYard(s)
- const scenery=stageFacility(s)
- viewport.dataset.assets='loading'
- void scenery.load.then(state=>{
+ const yardStage=new T.Group();s.add(yardStage)
+ const annex=createDeathmatchArena();s.add(annex);annex.visible=!legacyQa
+ const yard=legacyQa?createYard(yardStage):undefined
+ yardStage.visible=legacyQa
+ viewport.dataset.assets=legacyQa?'loading':'ready'
+ if(yard)void stageFacility(yardStage).load.then(state=>{
   viewport.dataset.assets=state;renderer.shadowMap.needsUpdate=true
   if(state!=='ready')yard.fallback()
  })
- const player=await createPlayer()
+ const legacyPlayer=legacyQa?await createPlayer():undefined
+ const matchPlayer=await createPlayer(deathmatchSpawns[0],deathmatchFacility)
+ let player=legacyPlayer??matchPlayer
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
  const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
@@ -77,7 +88,39 @@ async function init() {
  const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
  const results=document.querySelector<HTMLElement>('#results')!,resultTitle=document.querySelector<HTMLElement>('#result-title')!,resultDetails=document.querySelector<HTMLElement>('#result-details')!
  const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
- let reported=''
+ let reported='', match:DeathmatchView|undefined,lastMatchText='',lastScoreRows=''
+ const dmStatus=document.querySelector<HTMLElement>('#dm-status')!,dmSpawn=document.querySelector<HTMLElement>('#dm-spawn')!
+ const scoreboard=document.querySelector<HTMLTableElement>('#dm-scores')!,scoreRows=scoreboard.tBodies[0]!
+ const matchEnded=()=>finished(shownOperation)||match?.phase==='results'
+ function showMatch(value:DeathmatchView|undefined,me:string){
+  const prev=match;match=value
+  dmStatus.hidden=!value;scoreboard.hidden=!value;dmSpawn.hidden=true
+  if(!value){lastMatchText='';lastScoreRows='';scoreRows.replaceChildren();return}
+  const clock=Math.floor(value.remainingSeconds/60)+':'+String(value.remainingSeconds%60).padStart(2,'0')
+  const headline='DEATHMATCH · '+clock+' · FIRST TO '+value.scoreLimit
+  if(headline!==lastMatchText){lastMatchText=headline;dmStatus.textContent=headline}
+  const own=value.rows.find(row=>row.id===me)
+  const detail=own?.respawnSeconds!=null?'Respawning in '+own.respawnSeconds+' s':own?.protected?'Spawn protection':''
+  dmSpawn.hidden=!detail||value.phase!=='playing'
+  if(dmSpawn.textContent!==detail)dmSpawn.textContent=detail
+  const data=JSON.stringify(value.rows.map(({id,nickname,kills,deaths,connected})=>[id,nickname,kills,deaths,connected]))
+  if(data!==lastScoreRows){
+   lastScoreRows=data;scoreRows.replaceChildren(...value.rows.map(score=>{
+    const tr=document.createElement('tr');if(score.id===me)tr.dataset.own='true'
+    for(const v of [score.nickname+(score.connected?'':' (offline)'),score.kills,score.deaths]){
+     const td=document.createElement('td');td.textContent=String(v);tr.append(td)
+    }
+    return tr
+   }))
+  }
+  if(value.phase==='results'&&prev?.phase!=='results'){
+   pause()
+   const winner=value.rows.find(row=>row.id===value.winnerId)
+   resultTitle.textContent=winner?winner.nickname+' wins':'Deathmatch draw'
+   resultDetails.textContent=value.rows.map(row=>row.nickname+': '+row.kills+' K / '+row.deaths+' D').join(' · ')
+   results.hidden=false;syncMenu();resultButton.focus()
+  }
+ }
  const markers=new T.Group();s.add(markers);markers.visible=false
  for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[RELAY,0x53ffe0]] as const){
   const m=new T.Mesh(new T.RingGeometry(zone.radius-.09,zone.radius,32),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}))
@@ -201,7 +244,22 @@ async function init() {
    teamList.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
   }
  }
- const peers=new Map<string,{mesh:T.Mesh;target:T.Vector3}>()
+ const peers=new Map<string,{mesh:T.Group;target:T.Vector3;body:T.Mesh}>()
+ let avatar:T.Object3D|undefined,avatarPending=false
+ function hydratePeer(mesh:T.Group,body:T.Mesh){
+  if(!avatar||mesh.getObjectByName('Annex avatar'))return
+  const skin=cloneRig(avatar);skin.name='Annex avatar';skin.position.y=-.83
+  mesh.add(skin);body.visible=false
+ }
+ function loadAvatar(){
+  if(avatarPending)return;avatarPending=true
+  void new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'relay/security-worker.glb').then(g=>{
+   avatar=g.scene
+   const idle=g.animations.find(a=>a.name==='Idle_Gun')
+   if(idle){const mixer=new T.AnimationMixer(avatar);mixer.clipAction(idle).play();mixer.update(.1)}
+   for(const peer of peers.values())hydratePeer(peer.mesh,peer.body)
+  }).catch(()=>{})
+ }
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
  const meshMat=new T.MeshStandardMaterial({color:0xdb9b59,emissive:0x40230c,roughness:.65})
  const online=bindOnline(()=>{
@@ -211,15 +269,17 @@ async function init() {
    resetSession({mode:'menu'})
   }
   syncMenu()
- })
+ },legacyQa)
  online.onSnapshot(v=>{
   if(online.resetSequence()||inputEpoch!==v.you.inputEpoch){
    resetNetworkInput(v.you.inputEpoch);security.show(undefined,false)
   }
   pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
   security.show(v.security,active)
-  applyGear(v.you.gear);showTeam(v.team,v.you.id)
-  showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
+  applyGear(v.you.gear);showTeam(v.deathmatch?[]:v.team,v.you.id)
+  showTargets(v.targets);showWave(v.wave)
+  if(v.deathmatch)showMatch(v.deathmatch,v.you.id)
+  else showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
@@ -233,7 +293,8 @@ async function init() {
    const {x,y,z}=other.state
    remote[other.id]=z
    let p=peers.get(other.id)
-   if(!p){const mesh=new T.Mesh(meshGeo,meshMat);mesh.position.set(x,y,z);s.add(mesh);p={mesh,target:new T.Vector3()};peers.set(other.id,p)}
+   if(!p){const mesh=new T.Group(),body=new T.Mesh(meshGeo,meshMat);mesh.add(body);mesh.position.set(x,y,z);s.add(mesh);p={mesh,body,target:new T.Vector3()};peers.set(other.id,p)}
+   if(v.deathmatch){loadAvatar();hydratePeer(p.mesh,p.body);p.mesh.rotation.y=other.yaw+Math.PI}
    p.target.set(x,y,z)
   }
   viewport.dataset.peers=JSON.stringify(remote)
@@ -243,15 +304,16 @@ async function init() {
   overlay.inert=!results.hidden
   overlay.classList.toggle('seated',online.isSeated())
   overlay.classList.toggle('paused',session.mode==='survival'||session.mode==='training')
-  soloButton.hidden=online.isSeated()||session.mode==='survival'
+  soloButton.hidden=!legacyQa||online.isSeated()||session.mode==='survival'
+  play.hidden=!legacyQa&&session.mode!=='online'
   soloButton.disabled=online.isSeated()
   soloButton.classList.toggle('primary',session.mode==='menu')
   play.classList.toggle('primary',session.mode!=='menu')
   notice.textContent=session.mode==='online'
-   ? finished(shownOperation)?'Match ended.':'Match live. Opening the menu does not pause play.'
+   ? matchEnded()?'Match ended.':'Match live. Opening the menu does not pause play.'
    : online.isSeated()?'Ready up to join the match.'
-   : session.mode!=='menu'?'Paused':'Defend the relay. Survive five waves. Extract.'
-  play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&finished(shownOperation)
+   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex · 2–4 players'
+  play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&matchEnded()
   playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
    :online.isSeated()?'Waiting for host'
    :session.mode==='survival'?'Resume survival':session.mode==='training'?'Resume training':'Enter training yard'
@@ -267,14 +329,18 @@ async function init() {
  function resetSession(next:Session){
   session=next;resetNetworkInput()
   soundscape.reset()
-  player.restore({...spawn,vy:0,grounded:false,jumpWasDown:false})
+  const useAnnex=next.mode==='online'?online.room()?.mode==='deathmatch':!legacyQa
+  player=useAnnex?matchPlayer:legacyPlayer??matchPlayer
+  annex.visible=useAnnex;yardStage.visible=!useAnnex
+  renderer.shadowMap.needsUpdate=true
+  player.restore({...useAnnex?deathmatchSpawns[0]:spawn,vy:0,grounded:false,jumpWasDown:false})
   yaw=0;pitch=0;eye=.65;range=makeRange()
   gear=defaultGear();lastHealth=gear.health;lastShield=gear.shield;hurtTime=0;ammoEffect=0;recoil=0;flash=0
   for(const p of peers.values())s.remove(p.mesh)
   peers.clear();viewport.dataset.peers='{}';showTeam([],'')
-  showTargets(next.mode==='menu'||next.mode==='training'?range:[])
+  showTargets(legacyQa&&(next.mode==='menu'||next.mode==='training')?range:[])
   security.show(undefined,false)
-  showWave();showOperation(undefined,'')
+  showWave();showOperation(undefined,'');showMatch(undefined,'')
   resultTitle.textContent='';resultDetails.textContent=''
   pause()
  }
@@ -291,7 +357,8 @@ async function init() {
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
   closeTools()
-  matchMode.textContent=(online.room()?.mode??session.mode)==='training'?'Training yard':'Survival'
+  const mode=online.room()?.mode??session.mode
+  matchMode.textContent=mode==='deathmatch'?deathmatchMapName:mode==='training'?'Training yard':'Survival'
   active=true;acc=0;overlay.hidden=true;hud.hidden=false;viewport.inert=false;renderer.domElement.focus()
   const dragLook=()=>{hud.dataset.look='drag';document.querySelector('#aim-key')!.textContent='Drag'}
   try{
@@ -301,12 +368,12 @@ async function init() {
   }catch{dragLook()}
  }
  play.addEventListener('click',()=>{
-  if(play.disabled)return
+  if(play.disabled||(!legacyQa&&session.mode!=='online'))return
   if(session.mode==='menu')resetSession({mode:'training'})
   enterGameplay()
  })
  soloButton.addEventListener('click',()=>{
-  if(online.isSeated())return
+  if(!legacyQa||online.isSeated())return
   const d=document.querySelector<HTMLSelectElement>('#solo-difficulty')!.value
   resetSession({mode:'survival',wave:createSurvival(),operation:createOperation(),difficulty:d==='recruit'||d==='veteran'?d:'standard'})
   enterGameplay()
@@ -385,19 +452,19 @@ async function init() {
   const p=player.position()
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
-  yard.sky.position.copy(camera.position)
+  yard?.sky.position.copy(camera.position)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
   flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
   showGear(gear)
   if(active){
-   navigate(p.x,p.z,yaw,shownOperation?.phase,gear.health>0)
+   navigate(p.x,p.z,yaw,match?'deathmatch':shownOperation?.phase,gear.health>0)
    hurtTime=Math.max(0,hurtTime-dt)
    hud.classList.toggle('hurt',hurtTime>0&&!preferences.reducedMotion)
   }
   if(active){
    security.frame(dt,preferences.reducedMotion)
    renderer.render(s,camera)
-   drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
+   if(gear.health>0)drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
   }
  })
 }

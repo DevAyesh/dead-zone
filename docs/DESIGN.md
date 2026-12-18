@@ -73,3 +73,15 @@ shows the server's remaining alert time without reading numbers aloud.
 Teammates don't receive the targeted player's private cue. Rejoining resets
 the client's presentation baseline so the last shot isn't replayed. Cosmetic
 relay apron markings do not change the collision or the objective ring.
+
+## Current playable direction: Foundry Annex Deathmatch
+
+The player-facing prototype pivots to a single multiplayer free-for-all.
+Foundry Annex is an original 60 × 64 m industrial map built from shared
+collision geometry. Fabrication and Stores have walk-through entrances and
+different silhouettes; cover creates a central route and exterior loops.
+There are eight candidate spawn pads; first-spawn protection and distant
+respawn selection reduce immediate repeat eliminations. The UI shows the timer,
+scoreboard and respawn state. No zombies, waves, loot circle or battle royale
+appear in normal matches. Earlier relay notes are historical,
+and the associated code remains available only to regression fixtures.

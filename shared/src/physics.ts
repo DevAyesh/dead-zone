@@ -1,11 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { facility, spawn, movementVector, type MovementInput } from './facility'
+import { facility, spawn, movementVector, type MovementInput,type Box } from './facility'
 import type { PhysicsState } from './protocol'
 let ready: Promise<void> | undefined
-export async function createPlayer(start=spawn) {
+export async function createPlayer(start=spawn,geometry:readonly Box[]=facility) {
  await (ready ??= RAPIER.init())
  const world = new RAPIER.World({x:0,y:-18,z:0})
- for (const box of facility) world.createCollider(RAPIER.ColliderDesc.cuboid(box.w/2,box.h/2,box.d/2).setTranslation(box.x,box.y,box.z))
+ for (const box of geometry) world.createCollider(RAPIER.ColliderDesc.cuboid(box.w/2,box.h/2,box.d/2).setTranslation(box.x,box.y,box.z))
  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x,start.y,start.z))
  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(.51,.31),body)
  const controller = world.createCharacterController(.025)
