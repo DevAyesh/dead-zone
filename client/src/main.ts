@@ -4,7 +4,9 @@ import { createPlayer } from '../../shared/src/physics'
 import { agents, defaultGear, makeRange, advanceRange, stepGear, isFire, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,RELAY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
 import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation,type Teammate } from '../../shared/src/protocol'
-import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import { relaySecurityView } from '../../shared/src/relay-security'
+import { mountRelaySecurity } from './relay-visual'
 import { createEquipment } from './equipment'
 import { createYard } from './yard'
 import { stageFacility } from './art'
@@ -51,6 +53,7 @@ async function init() {
  const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
  const soundscape=createAudio()
+ const security=mountRelaySecurity(s,document.querySelector<HTMLElement>('#security-status')!,soundscape.cue)
  let preferences=defaultSettings()
  const reticle=hud.querySelector<HTMLElement>('.reticle')!
  mountSettings(next=>{
@@ -212,6 +215,7 @@ async function init() {
  online.onSnapshot(v=>{
   if(online.resetSequence()||inputEpoch!==v.you.inputEpoch)resetNetworkInput(v.you.inputEpoch)
   pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
+  security.show(v.security,active)
   applyGear(v.you.gear);showTeam(v.team,v.you.id)
   showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
@@ -267,6 +271,7 @@ async function init() {
   for(const p of peers.values())s.remove(p.mesh)
   peers.clear();viewport.dataset.peers='{}';showTeam([],'')
   showTargets(next.mode==='menu'||next.mode==='training'?range:[])
+  security.show(undefined,false)
   showWave();showOperation(undefined,'')
   resultTitle.textContent='';resultDetails.textContent=''
   pause()
@@ -344,7 +349,7 @@ async function init() {
     const jump=action?.kind==='jump'
     if(session.mode!=='online'){
      if(gear.health>0&&!finished(shownOperation))player.tick(input,step,jump)
-     const targets=session.mode==='survival'?session.wave.enemies:range
+     const targets=session.mode==='survival'?survivalTargets(session.wave):range
      if(session.mode==='training')advanceRange(range)
      if(!finished(shownOperation))stepGear(gear,{...input,...combat},player.position(),targets)
      if(session.mode==='survival'){
@@ -352,6 +357,7 @@ async function init() {
       const party=[{id:'solo',...player.position(),gear,interact:combat.interact,interactPressed:action?.kind==='interact'}]
       if(!finished(shownOperation)){tickSurvival(wave,party,difficulty);tickOperation(operation,wave,party)}
       showOperation(operationView(operation),'solo')
+      security.show(wave.security?relaySecurityView(wave.security):undefined,active)
       showTargets(wave.enemies);showWave(waveView(wave))
      }else showTargets(targets)
      applyGear(gear)
@@ -387,6 +393,7 @@ async function init() {
    hud.classList.toggle('hurt',hurtTime>0&&!preferences.reducedMotion)
   }
   if(active){
+   security.frame(dt,preferences.reducedMotion)
    renderer.render(s,camera)
    drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
   }

@@ -1,7 +1,8 @@
+import { relaySecurityView } from '../../shared/src/relay-security'
 import { createActionBuffer } from '../../shared/src/action-buffer'
 import { randomBytes } from 'node:crypto'
 import {createOperation,tickOperation,operationView,type Operation} from '../../shared/src/operation'
-import {createSurvival,tickSurvival,waveView,type SurvivalState} from '../../shared/src/survival'
+import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState} from '../../shared/src/survival'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
@@ -180,7 +181,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    if(!r.members.size){rooms.delete(r.code);continue}
    if(expired){electConnectedHost(r);emit(r)}
    if(r.phase!=='playing')continue
-   const targets=r.mode==='survival'?r.survival.enemies:r.targets
+   const targets=r.mode==='survival'?survivalTargets(r.survival):r.targets
    if(r.mode==='training')advanceRange(targets)
    for(const p of r.members.values()){
     if(!p.connected)continue
@@ -212,7 +213,8 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
        downed:p.gear.health===0&&!seat?.dead,revive:seat?.down??0,eliminated:seat?.dead??false}
      }),
      targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
-     wave:r.mode==='survival'?waveView(r.survival):undefined,operation,
+     wave:r.mode==='survival'?waveView(r.survival):undefined,
+     security:r.mode==='survival'&&r.survival.security?relaySecurityView(r.survival.security):undefined,operation,
      players:connected.map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
     }
     for(const p of connected){

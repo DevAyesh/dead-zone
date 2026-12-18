@@ -85,6 +85,11 @@ export function createYard(scene: T.Scene) {
     (b.z===landmarks.relay.z && b.x===landmarks.relay.x))
   for (const b of facility) if (!props.includes(b)) structure(b)
 
+  const relayConcrete=loader.load(import.meta.env.BASE_URL+'relay/concrete047b.webp')
+  relayConcrete.colorSpace=T.SRGBColorSpace;relayConcrete.anisotropy=4
+  const relayPanel=new T.Mesh(new T.PlaneGeometry(5,4.8),new T.MeshPhongMaterial({map:relayConcrete,color:0xa4a9a4,shininess:11}))
+  relayPanel.name='Relay apron · Concrete 047 B';relayPanel.rotation.x=-Math.PI/2
+  relayPanel.position.set(0,.002,1);relayPanel.receiveShadow=true;scene.add(relayPanel)
   // One transparent ground decal for the whole site, including contact shadows.
   const markings = paint(1800,2000,c => {
     c.translate(900,1000)
@@ -110,6 +115,7 @@ export function createYard(scene: T.Scene) {
       c.lineTo(x+.17,8.4); c.lineTo(x-.17,8.4); c.lineTo(x-.17,7.55)
       c.lineTo(x-.5,7.55); c.fill()
     }
+    c.strokeStyle='#172023b8';c.lineWidth=.035;c.strokeRect(-2.5,-1.4,5,4.8)
     c.globalCompositeOperation='destination-out'
     for(let i=0; i<20000; i++) c.fillRect(((i*973)%1000-500)*.014, ((i*i*13+i)%1999-1000)*.02, .013*(1+i%5), .02)
     c.globalCompositeOperation='source-over'

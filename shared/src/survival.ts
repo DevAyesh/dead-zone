@@ -1,11 +1,13 @@
 import { clearSegment,route } from './navigation'
 import { applyIncoming,type Gear,type Target } from './combat'
+import { createRelaySecurity, tickRelaySecurity, type RelaySecurity } from './relay-security'
 import type { Difficulty } from './protocol'
 export { route,walkable } from './navigation'
 type Pursuit = {id:string;x:number;z:number;retry:number;stalled:number}
 export type Creature = Target & {kind:'infected'|'brute'|'warden';maxHp:number;clock:number;route:Array<{x:number;z:number}>;pursuit?:Pursuit}
 export type PlayerTarget={id:string; x:number; z:number; gear:Gear}
-export type SurvivalState={phase:'breather'|'wave'|'warden-defeated'|'failed';wave:number;next:number;enemies:Creature[]}
+export type SurvivalState={phase:'breather'|'wave'|'warden-defeated'|'failed';wave:number;next:number;enemies:Creature[];security?:RelaySecurity}
+export const survivalTargets=(s:SurvivalState):Target[]=>s.security?[...s.enemies,s.security.body]:s.enemies
 export type WaveView={phase:SurvivalState['phase'];wave:number;next:number;remaining:number}
 export const waveView=(s:SurvivalState):WaveView=>({phase:s.phase,wave:s.wave,next:Math.ceil(Math.max(0,s.next)/30),remaining:s.enemies.filter(e=>e.hp>0).length})
 export function createSurvival():SurvivalState{return {phase:'breather',wave:0,next:120,enemies:[]}}
@@ -20,6 +22,7 @@ function spawn(state:SurvivalState,count:number,difficulty:Difficulty){
   const maxHp=Math.round((kind==='warden'?290:kind==='brute'?112:42+4*state.wave)*diff[difficulty])
   return {id:'creature-'+state.wave+'-'+i,x,y:kind==='warden'?1.37:1.08,z,hp:maxHp,maxHp,reset:0,kind,clock:i%12,route:[]}
  })
+ state.security=state.wave===1?createRelaySecurity():undefined
  state.phase='wave';state.next=0
 }
 export function tickSurvival(s:SurvivalState,players:PlayerTarget[],difficulty:Difficulty){
@@ -31,9 +34,11 @@ export function tickSurvival(s:SurvivalState,players:PlayerTarget[],difficulty:D
   return
  }
  if(s.enemies.every(e=>e.hp<=0)){
+  s.security=undefined
   if(s.wave>=5){s.phase='warden-defeated';return}
   s.phase='breather';s.next=150;return
  }
+ if(s.security)tickRelaySecurity(s.security,active,difficulty)
  for(const e of s.enemies){
   if(e.hp<=0)continue
   const p=active.reduce((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)<Math.hypot(b.x-e.x,b.z-e.z)?a:b)

@@ -53,3 +53,17 @@ The first-person pass uses a separate depth buffer clear and a fixed lens
 so the hand and sights stay in frame across world FOV changes. The yard
 uses static contact shading at all presets. High quality adds directional
 shadows for fixed architecture. The distant skyline is decorative.
+
+## First relay encounter
+
+In the first Survival wave, a single optional Foundry guard stands next to the
+relay. Approach the relay from the loading yard to see the encounter; training
+mode does not spawn the guard. An amber HUD warning and audible cue give a
+short moment to back out, then the authoritative simulation applies one shot
+and advances to recovery. An interrupted warning does not release a shot.
+The guard is not required to finish the wave and does not replace the infected.
+
+The guard's render and HUD consume the same snapshot state in co-op; shot IDs
+deduplicate effects and a late join does not replay the most recent shot.
+Limit the first art change to the relay floor, one guard, one muted fictional
+prop, and local HUD readout backgrounds. Leave geometry and collision unchanged.

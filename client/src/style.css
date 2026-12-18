@@ -434,3 +434,19 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 }
 #interaction:empty { display: none }
 #hud.hurt { box-shadow: inset 0 0 8vmin #ee4e31ac }
+
+/* Combat readouts need contrast without dimming the playable scene. */
+#hud { --readout: #0c1418f2; --readout-edge: #a7b8be68 }
+.mode, #wave-status, #operation-status, #live-status, #team-status { background: var(--readout) }
+#wave-status, #operation-status, #gear-status, .vitals { border: 1px solid var(--readout-edge) }
+#gear-status, .vitals { background: var(--readout); border-radius: 3px; padding: .48em .64em; font-variant-numeric: tabular-nums }
+#gear-status { border-right: 2px solid var(--gold) }
+.vitals { border-left: 2px solid var(--ice) }
+#team-status { line-height: 1.48 }
+#team-status li + li { border-top: 1px solid #a7b8be42; margin-top: .32em; padding-top: .32em }
+#operation-status { overflow-wrap: anywhere }
+.reload { bottom: calc(100% + .32em); background: var(--readout); padding: .35em .55em }
+.reticle { filter: drop-shadow(1px 0 #050606) drop-shadow(-1px 0 #050606) drop-shadow(0 1px #050606) drop-shadow(0 -1px #050606) }
+#security-status { margin-top:.3rem; padding:.36rem .56rem; background:var(--readout); color:#ffcd8b; border-right:2px solid #ffcd8b; font-weight:700; font-size:clamp(.7rem, 1.1vw, .92rem); letter-spacing:.07em }
+#security-status[hidden] { display:none }
+@media (min-width: 1001px) and (min-height: 680px) { #team-status, #live-status { font-size: max(13px, .78em) } }

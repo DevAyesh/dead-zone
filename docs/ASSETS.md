@@ -71,3 +71,19 @@ A professional panoramic skybox environment texture for a high end 3D first pers
 Create a square seamless repeating PBR base color texture of old rain-slick dark neutral grey industrial yard concrete. Orthographic straight overhead flat scan, square 1:1, realistic and detailed video game texture. One continuous 5 meter by 5 meter area of grimy industrial concrete ground, aged mottled patches, fine granular aggregate, hairline fractures, tiny embedded stones, thin chipped expansion seams between four broad poured concrete slabs, eroded edges with black grime, darker rain damp stains, some subtle tire scuffs, a few rusty stains. Mid value overall with dark and light detail. All 4 edges tile seamlessly, balanced non directional even lighting. No large props, no vegetation, NO painted lines, no lettering, no reflections, no perspective, no shadows or light sources. Entire image texture only.
 
 </details>
+
+## Relay encounter
+
+Three optional-scene files are bundled locally; no runtime CDN or external art
+service is required. See the [asset notices](../client/public/relay/CC0-NOTICES.txt)
+for exact source releases, modifications, and license links.
+
+| File | Use | Bytes |
+| --- | --- | ---: |
+| `relay/security-worker.glb` | CC0 Quaternius Worker, trimmed to four animation clips | 774,176 |
+| `relay/security-blaster.glb` | CC0 Kenney fictional blaster, rendered with muted materials | 38,636 |
+| `relay/concrete047b.webp` | CC0 ambientCG 047 B albedo, relay apron only | 136,364 |
+
+The animation work uses the approved worker, not Rocketbox and not the
+optional zombie pack. The module loads character and blaster on first relay
+encounter. Colliders and navigation were not replaced.
