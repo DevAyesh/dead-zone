@@ -9,3 +9,11 @@ This is original work; the references are for design principles only, not a sour
 - [Zombie Hunters Online](https://www.crazygames.com/game/zombie-hunters-online): use short survival goals and readable pacing between waves.
 
 The first milestone tests movement and collision in a solo loading yard. The next networking slice must establish measured real WebSocket transport, independent browser sessions and reconnect behavior before committing to full visual production. A real external Tailscale test is separate from local browser automation.
+
+## Foundry 07 art pass
+
+The central amber-lit portal introduces the loading yard; green identifies
+signal and extraction props. Cool steel walls and roof canopies frame the
+yard and side passages. Supply, relay, and portal colliders are in the shared
+level description, so offline and room physics agree. Repeated wall details
+are instanced; the kit uses shared mesh geometry and no downloaded textures.

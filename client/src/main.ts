@@ -1,10 +1,12 @@
 import * as T from 'three'
-import { facility, spawn, type MovementInput } from '../../shared/src/facility'
+import { facility, spawn, landmarks, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
 import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
 import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView} from '../../shared/src/operation'
 import { SIM_STEP, type Controls,type Difficulty } from '../../shared/src/protocol'
 import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import { stageFacility } from './art'
+import { createAudio } from './audio'
 import { bindOnline } from './online'
 import './style.css'
 const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!, sensitivity=document.querySelector<HTMLInputElement>('#sensitivity')!
@@ -14,26 +16,35 @@ async function init() {
  renderer.toneMapping=T.ACESFilmicToneMapping
  viewport.append(renderer.domElement)
  const s=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.05,100)
- s.background=new T.Color(0x1f2c30);s.fog=new T.FogExp2(0x1f2c30,.024)
- s.add(new T.HemisphereLight(0xb2d4e5,0x45443f,2.3))
- const key=new T.DirectionalLight(0xffd3a1,2);key.position.set(3,8,7);s.add(key)
- const mats={concrete:new T.MeshStandardMaterial({color:0x626665,roughness:.92}),steel:new T.MeshStandardMaterial({color:0x314950,metalness:.37,roughness:.66}),crate:new T.MeshStandardMaterial({color:0x746144,roughness:.82})}
+ s.background=new T.Color(0x2b424e);s.fog=new T.FogExp2(0x2b424e,.027)
+ s.add(new T.HemisphereLight(0x9fcbe7,0x615449,2.05))
+ const key=new T.DirectionalLight(0xffe3bd,1.63);key.position.set(3,8,7);s.add(key)
+ const mats={concrete:new T.MeshStandardMaterial({color:0x526368,roughness:.92}),steel:new T.MeshStandardMaterial({color:0x4a6971,metalness:.37,roughness:.66}),crate:new T.MeshStandardMaterial({color:0x947757,roughness:.82})}
  const warm=new T.MeshStandardMaterial({color:0xe8a655,emissive:0xff983b,emissiveIntensity:1.45})
  const stripe=new T.MeshStandardMaterial({color:0xa87b40,roughness:.87})
  function box(x:number,y:number,z:number,w:number,h:number,d:number,material:T.Material) {
   const m=new T.Mesh(new T.BoxGeometry(w,h,d),material);m.position.set(x,y,z);s.add(m)
  }
- for(const b of facility)box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+ let redraw=true
+ const decorativeColliders=facility.filter(b=>(b.z===landmarks.portal.z&&Math.abs(b.x)===2.88)||(b.x===landmarks.supply.x&&b.z===landmarks.supply.z)||(b.x===landmarks.relay.x&&b.z===landmarks.relay.z))
+ for(const b of facility)if(!decorativeColliders.includes(b))box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+ const scenery=stageFacility(s)
+ viewport.dataset.assets='loading'
+ void scenery.load.then(state=>{
+  viewport.dataset.assets=state;redraw=true
+  if(state!=='ready')for(const b of decorativeColliders)box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+ })
  for(const x of [-12,-6,6,12]){
   for(const z of [-19.65,19.65]){box(x,3,z,1.3,.12,.1,warm);box(x,.013,z/2,.10,.025,2.4,stripe)}
  }
  for (let z=-17;z<18;z+=2.5) box(0,.015,z,.11,.028,1.1,stripe)
  const player=await createPlayer()
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
- let redraw=true
  const resize=()=>{redraw=true;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
- let held=false,equip:Item|undefined,audio:AudioContext|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
+ const soundscape=createAudio()
+ let lastWave=0,lastWavePhase='',lastHealth=100
+ let held=false,equip:Item|undefined,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  const range=makeRange(), waveStatus=document.querySelector<HTMLElement>('#wave-status')!
  let soloWave:SurvivalState|undefined, localOperation=createOperation(), shownOperation:OperationView|undefined, difficulty:Difficulty='standard'
  const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
@@ -58,7 +69,7 @@ async function init() {
   for(const [id,m] of pickups)if(!open.has(id)){s.remove(m);pickups.delete(id)}
   if(!op||op.phase==='defend'){reported='';results.hidden=true}
   if(op&&['lost','extracted'].includes(op.phase)&&reported!==op.phase){
-   reported=op.phase;pause()
+   reported=op.phase;if(op.phase==='extracted')soundscape.cue('extract');pause()
    if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
    resultTitle.textContent=op.phase==='extracted'?'Extraction complete':'Operation lost'
    resultDetails.textContent='Relay integrity: '+op.relay+'%. '+(inMatch?'The host can return everyone to the lobby.':'You can start a new solo run.')
@@ -100,23 +111,26 @@ async function init() {
  const flare=new T.Mesh(new T.OctahedronGeometry(.046),new T.MeshBasicMaterial({color:0xffc178}))
  flare.position.set(0,.019,-.38);flare.visible=false;viewModel.add(flare)
  camera.add(viewModel);s.add(camera)
- function sound(g:Gear){
-  if(!audio||audio.state!=='running')return
-  const tone=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
-  tone.type=isFire(g)?'triangle':'sine'
-  tone.frequency.setValueAtTime(isFire(g)?[124,91,174,64,136,220,321][agents.indexOf(g.active)]:340,now)
-  tone.frequency.exponentialRampToValueAtTime(isFire(g)?42:170,now+.11)
-  gain.gain.setValueAtTime(.085,now);gain.gain.exponentialRampToValueAtTime(.001,now+.12)
-  tone.connect(gain);gain.connect(audio.destination);tone.start();tone.stop(now+.125)
- }
  function applyGear(g:Gear){
   gear=g
-  if(g.effect!==ammoEffect){ammoEffect=g.effect;sound(g)
+  if(g.health<lastHealth&&active)soundscape.cue('hurt');lastHealth=g.health
+  if(g.effect!==ammoEffect){ammoEffect=g.effect;if(active)soundscape.gear(g)
    if(isFire(g)){recoil=.028;flash=.065}
   }
  }
- const bodyShape=new T.CapsuleGeometry(.27,.56,4,6),headShape=new T.IcosahedronGeometry(.21,1)
+ const bodyShape=new T.CapsuleGeometry(.235,.35,4,6),headShape=new T.IcosahedronGeometry(.20,1)
+ const limbShape=new T.BoxGeometry(.12,.44,.14),scarShade=new T.MeshStandardMaterial({color:0x5a544b,roughness:.87})
+ const spore=new T.MeshStandardMaterial({color:0xb4d38c,emissive:0x42611f,emissiveIntensity:.5})
+ function leg(parent:T.Group,x:number){
+  const pivot=new T.Group();pivot.position.set(x,-.43,0);const limb=new T.Mesh(limbShape,scarShade)
+  limb.position.y=-.2;pivot.add(limb);parent.add(pivot);return pivot
+ }
  function showWave(w?:WaveView){
+  if(w){
+   if(active&&w.wave>lastWave&&w.phase==='wave')soundscape.cue('wave')
+   if(active&&lastWavePhase==='wave'&&w.phase==='breather')soundscape.cue('clear')
+   lastWave=w.wave;lastWavePhase=w.phase
+  }else{lastWave=0;lastWavePhase=''}
   waveStatus.textContent=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' · '+w.remaining+' REMAINING'
  }
  function showTargets(targets:Target[]){
@@ -128,7 +142,13 @@ async function init() {
     if(!m&&t.hp>0){
      m=new T.Group();const torso=new T.Mesh(bodyShape,creatureMat),head=new T.Mesh(headShape,vivid)
      const scale=t.kind==='warden'?1.65:t.kind==='brute'?1.24:.9
-     torso.position.y=-.26;head.position.set(0,.28,.085);m.add(torso,head);m.scale.setScalar(scale)
+     torso.position.y=-.26;head.position.set(0,.28,.085);m.add(torso,head)
+     const left=leg(m,-.14),right=leg(m,.14);left.name='LeftStep';right.name='RightStep'
+     for(const side of [-1,1]){
+      const arm=new T.Mesh(limbShape,creatureMat);arm.position.set(side*.29,-.20,.11);arm.rotation.z=side*.46;m.add(arm)
+      const growth=new T.Mesh(headShape,spore);growth.scale.set(.36,.52,.42);growth.position.set(side*.18,.11,-.10);m.add(growth)
+     }
+     m.scale.setScalar(scale)
      m.position.set(t.x,t.y,t.z);creatures.set(t.id,m);s.add(m)
     }
     if(m){m.visible=t.hp>0;m.position.lerp(new T.Vector3(t.x,t.y,t.z),.55);if(m.position.lengthSq()<.1)m.position.set(t.x,t.y,t.z)}
@@ -177,9 +197,9 @@ async function init() {
  function look(dx:number,dy:number){const ratio=Number(sensitivity.value)*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  play.addEventListener('click',()=>{
   const was=inMatch;inMatch=online.isLive();if(was!==inMatch)ammoEffect=0
-  audio??=new AudioContext();void audio.resume().catch(()=>{})
+  void soundscape.unlock()
   active=true;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
-  try{const lock=renderer.domElement.requestPointerLock?.();lock?.catch(()=>{hud.dataset.look='drag';document.querySelector('#controls')!.textContent='WASD · DRAG TO LOOK · SHIFT · SPACE · C · ESC'})}catch{hud.dataset.look='drag'}
+  try{const lock=renderer.domElement.requestPointerLock?.();lock?.catch(()=>{hud.dataset.look='drag';document.querySelector('#controls')!.textContent='WASD · DRAG TO LOOK · R RELOAD · 1–7 EQUIP · ESC'})}catch{hud.dataset.look='drag'}
  })
  soloButton.addEventListener('click',()=>{
   if(online.isSeated())return
@@ -229,6 +249,11 @@ async function init() {
    eye=T.MathUtils.lerp(eye,input.crouch?.26:.65,Math.min(1,dt*12))
   }else acc=0
   for (const p of peers.values())p.mesh.position.lerp(p.target,Math.min(1,dt*15))
+  if(active)for(const m of creatures.values())if(m.visible){
+   const phase=now*.009+(m.position.x*.85)
+   const left=m.getObjectByName('LeftStep'),right=m.getObjectByName('RightStep')
+   if(left&&right){left.rotation.x=Math.sin(phase)*.36;right.rotation.x=-left.rotation.x}
+  }
   const p=active||inMatch||play.textContent==='Resume training'?player.position():spawn
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)

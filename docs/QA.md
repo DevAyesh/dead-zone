@@ -54,3 +54,15 @@ checks passed at the M4 revision, including the solo first-wave smoke test.
 - These are operation, socket and browser-smoke results, not a recorded
   human four-player playthrough to extraction. External networking, Docker,
   Windows, art polish and hardware FPS targets are not verified.
+
+## M6 — Foundry art and audio pass
+
+- The artifact check first failed because the kit was absent; after generation,
+  it validated a 10,296-byte GLB with the three named landmark nodes and no
+  external textures. Chromium loaded the kit and entered the playable yard.
+- TypeScript, Vite production build, 20 Vitest tests and the six-case Chromium
+  suite passed. The browser smoke checks still cover solo movement, equipment,
+  the first wave and private WebSocket play with reconnect and four seats.
+- The rendered yard was visually inspected in Chromium. These runs use software
+  graphics on cloud Linux, not ordinary hardware FPS benchmarks. No external
+  playtest, deployed build, professional rigging, or hardware audio check.

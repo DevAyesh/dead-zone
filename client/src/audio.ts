@@ -1,0 +1,47 @@
+import { agents,isFire,isReload,type Gear } from '../../shared/src/combat'
+type Cue='wave'|'clear'|'extract'|'hurt'
+export function createAudio(){
+ let audio:AudioContext|undefined, master:GainNode|undefined, noise:AudioBuffer|undefined
+ async function unlock(){
+  try{
+   audio??=new AudioContext()
+   if(!master){
+    master=audio.createGain();master.gain.value=.22;master.connect(audio.destination)
+    noise=audio.createBuffer(1,Math.round(audio.sampleRate*.095),audio.sampleRate)
+    const channel=noise.getChannelData(0)
+    let x=31
+    for(let i=0;i<channel.length;i++){x=(Math.imul(x,1664525)+1013904223)>>>0;channel[i]=(x/4294967296*2-1)*(1-i/channel.length)}
+   }
+   await audio.resume()
+  }catch{}
+ }
+ function note(start:number,end:number,volume:number,duration:number,delay=0,type:OscillatorType='sine'){
+  if(!audio||!master||audio.state!=='running')return
+  const osc=audio.createOscillator(),envelope=audio.createGain(),at=audio.currentTime+delay
+  osc.type=type;osc.frequency.setValueAtTime(start,at);osc.frequency.exponentialRampToValueAtTime(end,at+duration)
+  envelope.gain.setValueAtTime(.0001,at);envelope.gain.exponentialRampToValueAtTime(volume,at+.009);envelope.gain.exponentialRampToValueAtTime(.0001,at+duration)
+  osc.connect(envelope);envelope.connect(master);osc.start(at);osc.stop(at+duration+.02)
+ }
+ function grit(frequency:number,volume:number){
+  if(!audio||!master||!noise||audio.state!=='running')return
+  const sample=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain()
+  filter.type='bandpass';filter.frequency.value=frequency;filter.Q.value=.55
+  sample.buffer=noise;gain.gain.value=volume
+  sample.connect(filter);filter.connect(gain);gain.connect(master);sample.start()
+ }
+ function gear(g:Gear){
+  if(isFire(g)){const i=agents.indexOf(g.active)
+   note([255,203,291,146,340,560,380][i],[112,78,140,50,128,223,210][i],.38,.10,0,'triangle')
+   if(i<5)grit([1200,900,1510,680,1770][i],.34)
+  }else if(isReload(g)){note(670,530,.16,.062);note(460,330,.13,.056,.095);grit(1450,.13)}
+  else note(580,745,.16,.095)
+ }
+ function cue(c:Cue){
+  if(c==='wave'){note(330,227,.16,.29);note(300,203,.15,.31,.23);return}
+  if(c==='hurt'){note(123,64,.20,.16,0,'triangle');return}
+  const scores=c==='clear'?[392,494,588]:[440,554,659]
+  scores.forEach((n,i)=>note(n,n*1.015,.17,.36,i*.085))
+ }
+ return {unlock,gear,cue,setVolume(v:number){if(master)master.gain.value=Math.max(0,Math.min(.75,v))}}
+}
+
