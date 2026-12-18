@@ -213,4 +213,3 @@ it('expires a disconnected seat after 60 seconds and removes it from the public 
  const retry=await connect()
  expect((await call(retry,'resume',{code:h.room.code,token:a.token})).ok).toBe(false)
 },10000)
-
