@@ -20,7 +20,7 @@ export const defaultGear=():Gear=>({active:'pistol',
  rounds:Object.fromEntries(agents.map(x=>[x,tuning[x].capacity])) as Gear['rounds'],
  reserve:Object.fromEntries(agents.map(x=>[x,tuning[x].stock])) as Gear['reserve'],
  cooldown:0,reloadTicks:0,health:100,shield:25,kits:2,action:Action.None,effect:0})
-export type Target={id:string;x:number;y:number;z:number;hp:number;reset:number}
+export type Target={id:string;x:number;y:number;z:number;hp:number;reset:number;kind?:'infected'|'brute'|'warden';maxHp?:number}
 const fixture=[{id:'A',x:0,y:1.62,z:5.5},{id:'B',x:3.2,y:1.56,z:-3.8},{id:'C',x:-3.4,y:1.68,z:-10.2}]
 export function makeRange():Target[]{return fixture.map(t=>({...t,hp:80,reset:0}))}
 export function advanceRange(targets:Target[]){for(const t of targets)if(t.hp===0&&--t.reset<=0)t.hp=80}
@@ -41,7 +41,8 @@ function lineHit(p:Vector,d:Vector,reach:number,targets:Target[]){
   if(t.hp<=0)continue
   const x=t.x-p.x,y=t.y-p.y,z=t.z-p.z,along=x*d.x+y*d.y+z*d.z
   if(along<0||along>=best)continue
-  if(x*x+y*y+z*z-along*along>.435*.435)continue
+  const radius=t.kind==='warden'?.82:t.kind==='brute'?.63:t.kind==='infected'?.54:.435
+  if(x*x+y*y+z*z-along*along>radius*radius)continue
   target=t;best=along
  }
  return target

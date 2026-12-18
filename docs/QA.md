@@ -27,3 +27,13 @@ Not yet verified: real multiplayer, mobile controls, Windows runtime, physical G
 - In two real WebSocket clients, the server resolved a practice target hit once and both received the same remaining target health.
 - Original placeholder view models and generated cues use no external art/audio. They are not final animations or production assets.
 - Practice targets respawn. Enemy attacks, downed/revival, combat difficulty, match end, pickups and extraction remain pending. No real-world weapon data is used.
+
+## M4 — infected waves
+
+- The two-socket regression initially failed: the first wave-1 snapshot announced
+  the new wave but contained zero enemies. The fix serializes the wave and the
+  new enemy list from the same simulation tick. The exact test passed afterward.
+- The simulation tests cover detours around the warehouse barrier, party-scaled
+  spawning, contact damage, and the Warden on wave five.
+- No visual production, physical-machine performance, or public hosting is implied.
+- Final M4 checks: TypeScript, production build, 15 Vitest tests and five Chromium tests passed. The live solo-browser check observed the first infected wave after the countdown.

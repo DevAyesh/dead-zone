@@ -1,6 +1,6 @@
 # Project Deadzone
 
-An original browser-based cooperative survival game. **Playable slice: solo or private co-op training range. Survival waves and extraction are not implemented yet.**
+An original browser-based cooperative survival game. **Playable slice: solo/private training range and survival waves. Extraction is not implemented yet.**
 
 ```bash
 npm ci
@@ -21,7 +21,7 @@ Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, 
 Start the website as above and run `npm run server` in a second terminal. Open
 `http://127.0.0.1:5173` in two independent browser sessions. Enter nicknames,
 create and join the same private room, ready both players, then start as host.
-Use **Enter match** in each browser. A refresh in the same tab can resume the
+Choose **Training** or **Survival** before starting, then use **Enter match** in each browser. The solo survival button begins a stand-alone run. A refresh in the same tab can resume the
 seat within 60 seconds.
 
 Vite forwards local WebSocket connections to port 4100. For an independently

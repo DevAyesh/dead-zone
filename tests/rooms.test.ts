@@ -71,3 +71,19 @@ it('authoritatively applies one shot and synchronizes a target to two clients',a
  host.emit('input',{...idle(1),fire:true})
  expect(await state).toEqual([64,64])
 })
+it('advances the same server survival wave for both connected clients',async()=>{
+ const connect=await harness(),host=await connect(),guest=await connect()
+ const a=value(await call<Admission>(host,'create',{nickname:'Host'}))
+ value(await call(guest,'join',{nickname:'Guest',code:a.room.code}))
+ expect((await call(guest,'mode','survival')).ok).toBe(false)
+ value(await call(host,'mode','survival'))
+ value(await call(host,'ready',true));value(await call(guest,'ready',true))
+ const firstWave=(s:Socket)=>new Promise<string[]>(resolve=>{
+  const handle=(snap:Snapshot)=>{if(snap.wave?.wave===1){s.off('snapshot',handle);resolve(snap.targets.map(t=>t.id))}}
+  s.on('snapshot',handle)
+ })
+ const states=Promise.all([firstWave(host),firstWave(guest)])
+ value(await call(host,'start',null))
+ const [aIds,bIds]=await states
+ expect(aIds?.length).toBeGreaterThan(1);expect(aIds).toEqual(bIds)
+},12000)

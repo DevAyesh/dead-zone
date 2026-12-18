@@ -11,6 +11,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
  const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T
  const roomView=el('room-view'), message=el('room-status'), list=el('room-players'), info=el('live-status')
  const nickname=el<HTMLInputElement>('nickname'), code=el<HTMLInputElement>('room-code'), difficulty=el<HTMLSelectElement>('difficulty')
+ const mode=el<HTMLSelectElement>('room-mode')
  const ready=el<HTMLButtonElement>('room-ready'), start=el<HTMLButtonElement>('room-start')
  let socket:Socket|undefined, room:Room|undefined, id:string|undefined, reset=false, handle:(v:Snapshot)=>void=()=>{}
  let gearHandle:(g:Gear)=>void=()=>{}
@@ -25,7 +26,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   ready.textContent=mine?.ready?'Not ready':'Ready'
   start.hidden=!host;start.disabled=room.phase!=='lobby'||!socket?.connected||room.players.some(p=>!p.ready||!p.connected)
   difficulty.disabled=!host||room.phase!=='lobby'||!socket?.connected
-  difficulty.value=room.difficulty
+  difficulty.value=room.difficulty;mode.value=room.mode;mode.disabled=difficulty.disabled
   list.replaceChildren(...room.players.map(p=>{
    const item=document.createElement('li')
    item.textContent=p.nickname+(p.id===room!.host?' · host':'')+(p.connected?(p.ready?' · ready':' · not ready'):' · offline')
@@ -110,6 +111,7 @@ export function bindOnline(onRoomChanged:()=>void):Online {
   const r=await ack('ready',!mine?.ready);if(!r.ok)message.textContent=r.error
  }
  difficulty.onchange=async()=>{const r=await ack('difficulty',difficulty.value);if(!r.ok)message.textContent=r.error}
+ mode.onchange=async()=>{const r=await ack('mode',mode.value);if(!r.ok)message.textContent=r.error}
  start.onclick=async()=>{const r=await ack('start',null);if(!r.ok)message.textContent=r.error}
  if(safeStore.read())connection()
  return {enter:i=>{if(socket?.connected)socket.volatile.emit('input',i)},isLive:()=>room?.phase==='playing',isConnected:()=>Boolean(socket?.connected),isSeated:()=>Boolean(room),
