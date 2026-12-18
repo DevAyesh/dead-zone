@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test'
 test('solo survival starts a real first wave',async({page})=>{
- await page.goto('/')
+ await page.goto('/?legacy=1')
  const button=page.getByRole('button',{name:'Solo survival'})
  await expect(button).toBeEnabled({timeout:20000})
  await button.click()

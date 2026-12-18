@@ -47,7 +47,7 @@ test('two browser sessions move over WebSocket and recover private equipment aft
  const wire=[false,false]
  host.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[0]=true})
  guest.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))wire[1]=true})
- await Promise.all([host.goto('/'),guest.goto('/')])
+ await Promise.all([host.goto('/?legacy=1'),guest.goto('/?legacy=1')])
  await host.getByLabel('Nickname').fill('Host')
  await host.getByRole('button',{name:'Create room'}).click()
  const title=host.locator('#room-title')
@@ -95,7 +95,7 @@ test('four connected browser sessions share one room and retain distinct equipme
  inspectedPage=pages[0]
  const webSockets=new Set<Page>()
  for(const page of pages)page.on('websocket',ws=>{if(ws.url().includes('transport=websocket'))webSockets.add(page)})
- await Promise.all(pages.map(p=>p.goto('/')))
+ await Promise.all(pages.map(p=>p.goto('/?legacy=1')))
  const [host,...friends]=pages
  await host.getByLabel('Nickname').fill('Host')
  await host.getByRole('button',{name:'Create room'}).click()

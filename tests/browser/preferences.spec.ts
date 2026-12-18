@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('saves mouse sensitivity across refresh', async ({ page }) => {
- await page.goto('/')
+ await page.goto('/?legacy=1')
  const settings=page.locator('summary').filter({hasText:'Settings'})
  await settings.click()
  const sensitivity=page.getByLabel('Mouse sensitivity')
@@ -19,7 +19,7 @@ test('applies graphics and HUD settings in solo and multiplayer', async ({ brows
  const [host, guest]=await Promise.all([browser.newContext(options),browser.newContext(options)])
  try {
   const page=await host.newPage(), peer=await guest.newPage()
-  await Promise.all([page.goto('/'),peer.goto('/')])
+  await Promise.all([page.goto('/?legacy=1'),peer.goto('/?legacy=1')])
   const settings=page.locator('summary').filter({hasText:'Settings'})
   await settings.click()
   await page.getByLabel('Graphics quality').selectOption('low')

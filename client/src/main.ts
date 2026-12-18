@@ -1,17 +1,32 @@
+import {createDeathmatchArena} from './deathmatch-arena'
+import {deathmatchFacility,deathmatchMapName,deathmatchSpawns} from '../../shared/src/deathmatch-map'
+import type {DeathmatchView} from '../../shared/src/deathmatch'
 import * as T from 'three'
-import { facility, spawn, landmarks, type MovementInput } from '../../shared/src/facility'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
+import { spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
-import { agents, itemLabels, tuning, defaultGear, makeRange, advanceRange, stepGear, isFire, isReload, type Item, type Gear, type Target } from '../../shared/src/combat'
-import {createOperation,tickOperation,operationView,SUPPLY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
+import { agents, defaultGear, makeRange, advanceRange, stepGear, isFire, type Gear, type Target } from '../../shared/src/combat'
+import {createOperation,tickOperation,operationView,SUPPLY,RELAY,EXTRACTION,type OperationView,type Operation} from '../../shared/src/operation'
 import { MAX_PENDING_ACTIONS, SIM_STEP, type ActionPress, type Controls, type PlayerAction,type Difficulty,type PublicOperation,type Teammate } from '../../shared/src/protocol'
-import {createSurvival,tickSurvival,waveView,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState,type WaveView} from '../../shared/src/survival'
+import { relaySecurityView } from '../../shared/src/relay-security'
+import { mountRelaySecurity } from './relay-visual'
+import { createEquipment } from './equipment'
+import { createFoundrySky, createYard } from './yard'
 import { stageFacility } from './art'
 import { createAudio } from './audio'
 import { bindOnline } from './online'
 import { defaultSettings, graphicsPresets } from './settings'
 import { mountSettings } from './settings-panel'
-import './style.css'
-const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!, sensitivity=document.querySelector<HTMLInputElement>('#sensitivity')!
+import { bindMenuTools } from './interface'
+import { mountGear, mountNavigation } from './hud'
+const viewport=document.querySelector<HTMLElement>('#viewport')!, overlay=document.querySelector<HTMLElement>('#overlay')!, hud=document.querySelector<HTMLElement>('#hud')!, play=document.querySelector<HTMLButtonElement>('#play')!, notice=document.querySelector<HTMLElement>('#notice')!
+const playLabel=play.querySelector('span')!
+const closeTools=bindMenuTools(overlay)
+const legacyQa=import.meta.env.VITE_DEADZONE_LEGACY_QA==='1'&&new URLSearchParams(location.search).get('legacy')==='1'
+if(legacyQa)document.documentElement.dataset.legacyQa='true'
+const matchMode=document.querySelector<HTMLElement>('#match-mode')!
 type Session =
  | {mode:'menu'|'training'}
  | {mode:'survival';wave:SurvivalState;operation:Operation;difficulty:Difficulty}
@@ -22,47 +37,51 @@ async function init() {
  renderer.toneMapping=T.ACESFilmicToneMapping
  viewport.append(renderer.domElement)
  const s=new T.Scene(), camera=new T.PerspectiveCamera(70,1,.05,100)
- s.background=new T.Color(0x2b424e);s.fog=new T.FogExp2(0x2b424e,.027)
- const ambient=new T.HemisphereLight(0x9fcbe7,0x615449,2.05);s.add(ambient)
- const key=new T.DirectionalLight(0xffe3bd,1.63);key.position.set(3,8,7);s.add(key)
- const mats={concrete:new T.MeshStandardMaterial({color:0x526368,roughness:.92}),steel:new T.MeshStandardMaterial({color:0x4a6971,metalness:.37,roughness:.66}),crate:new T.MeshStandardMaterial({color:0x947757,roughness:.82})}
- const warm=new T.MeshStandardMaterial({color:0xe8a655,emissive:0xff983b,emissiveIntensity:1.45})
- const stripe=new T.MeshStandardMaterial({color:0xa87b40,roughness:.87})
- function box(x:number,y:number,z:number,w:number,h:number,d:number,material:T.Material) {
-  const m=new T.Mesh(new T.BoxGeometry(w,h,d),material);m.position.set(x,y,z);s.add(m)
- }
- let redraw=true
- const decorativeColliders=facility.filter(b=>(b.z===landmarks.portal.z&&Math.abs(b.x)===2.88)||(b.x===landmarks.supply.x&&b.z===landmarks.supply.z)||(b.x===landmarks.relay.x&&b.z===landmarks.relay.z))
- for(const b of facility)if(!decorativeColliders.includes(b))box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
- const scenery=stageFacility(s)
- viewport.dataset.assets='loading'
- void scenery.load.then(state=>{
-  viewport.dataset.assets=state;redraw=true
-  if(state!=='ready')for(const b of decorativeColliders)box(b.x,b.y,b.z,b.w,b.h,b.d,mats[b.material])
+ s.background=new T.Color(0x789299);s.fog=new T.FogExp2(0x779097,.021)
+ const ambient=new T.HemisphereLight(0xcbe4f4,0x8f8072,2);s.add(ambient)
+ const key=new T.DirectionalLight(0xffdfb4,2)
+ key.position.set(-18,19,-11);key.castShadow=true
+ Object.assign(key.shadow.camera,{left:-29,right:29,top:29,bottom:-29,near:.1,far:70})
+ key.shadow.camera.updateProjectionMatrix()
+ key.shadow.mapSize.set(1024,1024)
+ key.shadow.normalBias=.025
+ s.add(key)
+ renderer.shadowMap.autoUpdate=false
+ renderer.shadowMap.type=T.PCFShadowMap
+ const yardStage=new T.Group();s.add(yardStage)
+ const annex=createDeathmatchArena();s.add(annex);annex.visible=!legacyQa
+ const annexSky=createFoundrySky(annex)
+ const yard=legacyQa?createYard(yardStage):undefined
+ yardStage.visible=legacyQa
+ viewport.dataset.assets=legacyQa?'loading':'ready'
+ if(yard)void stageFacility(yardStage).load.then(state=>{
+  viewport.dataset.assets=state;renderer.shadowMap.needsUpdate=true
+  if(state!=='ready')yard.fallback()
  })
- for(const x of [-12,-6,6,12]){
-  for(const z of [-19.65,19.65]){box(x,3,z,1.3,.12,.1,warm);box(x,.013,z/2,.10,.025,2.4,stripe)}
- }
- for (let z=-17;z<18;z+=2.5) box(0,.015,z,.11,.028,1.1,stripe)
- const player=await createPlayer()
+ const legacyPlayer=legacyQa?await createPlayer():undefined
+ const matchPlayer=await createPlayer(deathmatchSpawns[0],deathmatchFacility)
+ let player=legacyPlayer??matchPlayer
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
- const resize=()=>{redraw=true;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+ const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
  const soundscape=createAudio()
+ const security=mountRelaySecurity(s,document.querySelector<HTMLElement>('#security-status')!,soundscape.cue)
  let preferences=defaultSettings()
  const reticle=hud.querySelector<HTMLElement>('.reticle')!
- mountSettings(sensitivity,next=>{
+ mountSettings(next=>{
   preferences=next
+  overlay.classList.toggle('reduce-motion',next.reducedMotion)
   const preset=graphicsPresets[next.quality]
   const scale=Math.min(window.devicePixelRatio||1,preset.pixelRatio)
   if(scale!==renderer.getPixelRatio())renderer.setPixelRatio(scale)
   camera.fov=next.fov;camera.updateProjectionMatrix()
-  ambient.intensity=preset.ambient;key.intensity=preset.key
+  ambient.intensity=preset.ambient*.83;key.intensity=preset.key*1.9
+  renderer.shadowMap.enabled=next.quality==='high'
+  renderer.shadowMap.needsUpdate=true
   reticle.hidden=!next.crosshair
   soundscape.setVolumes(next.masterVolume/100,next.sfxVolume/100)
-  redraw=true
  })
- let lastWave=0,lastWavePhase='',lastHealth=100
+ let lastWave=0,lastWavePhase='',lastHealth=100,lastShield=25,hurtTime=0
  let held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  let range=makeRange()
  const waveStatus=document.querySelector<HTMLElement>('#wave-status')!
@@ -70,9 +89,50 @@ async function init() {
  const operationStatus=document.querySelector<HTMLElement>('#operation-status')!
  const results=document.querySelector<HTMLElement>('#results')!,resultTitle=document.querySelector<HTMLElement>('#result-title')!,resultDetails=document.querySelector<HTMLElement>('#result-details')!
  const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
- let reported=''
+ let reported='', match:DeathmatchView|undefined,lastMatchText='',lastScoreRows=''
+ const dmStatus=document.querySelector<HTMLElement>('#dm-status')!,dmSpawn=document.querySelector<HTMLElement>('#dm-spawn')!
+ const dmHeadline=document.querySelector<HTMLElement>('#dm-headline')!
+ const scoreToggle=document.querySelector<HTMLButtonElement>('#dm-score-toggle')!
+ let scoresOpen=false
+ function toggleScores(open:boolean){
+  scoresOpen=open
+  scoreboard.hidden=!open
+  scoreToggle.setAttribute('aria-expanded',String(open))
+ }
+ scoreToggle.onclick=()=>{if(active&&match?.phase==='playing')toggleScores(!scoresOpen)}
+ const scoreboard=document.querySelector<HTMLTableElement>('#dm-scores')!,scoreRows=scoreboard.tBodies[0]!
+ const matchEnded=()=>finished(shownOperation)||match?.phase==='results'
+ function showMatch(value:DeathmatchView|undefined,me:string){
+  const prev=match;match=value
+  dmStatus.hidden=!value;dmSpawn.hidden=true
+  if(!value){toggleScores(false);lastMatchText='';lastScoreRows='';scoreRows.replaceChildren();return}
+  const clock=Math.floor(value.remainingSeconds/60)+':'+String(value.remainingSeconds%60).padStart(2,'0')
+  const headline='DEATHMATCH · '+clock+' · FIRST TO '+value.scoreLimit
+  if(headline!==lastMatchText){lastMatchText=headline;dmHeadline.textContent=headline}
+  const own=value.rows.find(row=>row.id===me)
+  const detail=own?.respawnSeconds!=null?'Respawning in '+own.respawnSeconds+' s':own?.protected?'Spawn protection':''
+  dmSpawn.hidden=!detail||value.phase!=='playing'
+  if(dmSpawn.textContent!==detail)dmSpawn.textContent=detail
+  const data=JSON.stringify(value.rows.map(({id,nickname,kills,deaths,connected})=>[id,nickname,kills,deaths,connected]))
+  if(data!==lastScoreRows){
+   lastScoreRows=data;scoreRows.replaceChildren(...value.rows.map(score=>{
+    const tr=document.createElement('tr');if(score.id===me)tr.dataset.own='true'
+    for(const v of [score.nickname+(score.connected?'':' (offline)'),score.kills,score.deaths]){
+     const td=document.createElement('td');td.textContent=String(v);tr.append(td)
+    }
+    return tr
+   }))
+  }
+  if(value.phase==='results'&&prev?.phase!=='results'){
+   pause()
+   const winner=value.rows.find(row=>row.id===value.winnerId)
+   resultTitle.textContent=winner?winner.nickname+' wins':'Deathmatch draw'
+   resultDetails.textContent=value.rows.map(row=>row.nickname+': '+row.kills+' K / '+row.deaths+' D').join(' · ')
+   results.hidden=false;syncMenu();resultButton.focus()
+  }
+ }
  const markers=new T.Group();s.add(markers);markers.visible=false
- for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[{x:0,z:1,radius:2},0xfb8450]] as const){
+ for(const [zone,col] of [[SUPPLY,0xffce78],[EXTRACTION,0x4ce8bf],[RELAY,0x53ffe0]] as const){
   const m=new T.Mesh(new T.RingGeometry(zone.radius-.09,zone.radius,32),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}))
   m.position.set(zone.x,.025,zone.z);m.rotation.x=-Math.PI/2;markers.add(m)
  }
@@ -94,45 +154,41 @@ async function init() {
    results.hidden=false;syncMenu();resultButton.focus()
   }
   const me=op?.seats[myId], credits=privateCredits??(me&&'credits' in me?Number(me.credits):0), prefix=me?.dead?'OUT · ':gear.health<=0?'DOWNED · REVIVE '+(me?.down??0)+'% · ':''
-  operationStatus.textContent=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS · HOLD E TO REVIVE / E AT AMBER SUPPLY RING')
+  const objective=!op?'':prefix+(op.phase==='extracted'?'EXTRACTED':op.phase==='lost'?'MISSION LOST':op.phase==='extracting'?'REACH GREEN EXTRACTION RING · '+op.hold+'%':'RELAY '+op.relay+'% · '+credits+' CREDITS')
+  if(operationStatus.textContent!==objective){
+   operationStatus.textContent=objective
+   operationStatus.style.setProperty('--value',(op?.phase==='extracting'?op.hold:op?.relay??0)+'%')
+  }
  }
  const soloButton=document.querySelector<HTMLButtonElement>('#solo-survival')!
  const menuButton=document.querySelector<HTMLButtonElement>('#solo-menu')!
- const gearStatus=document.querySelector<HTMLElement>('#gear-status')!
+ const navigate=mountNavigation()
+ const showGear=mountGear(document.querySelector<HTMLElement>('#gear-status')!)
  const targetMeshes=new Map<string,T.Group>()
  const creatures=new Map<string,T.Group>()
  const creatureMat=new T.MeshStandardMaterial({color:0x6e9669,roughness:.74})
  for(const t of range){
-  const accent=new T.MeshStandardMaterial({color:0x56d5c8,emissive:0x1f7d72,emissiveIntensity:.6})
+  const accent=new T.MeshBasicMaterial({color:0x67e8cc,toneMapped:false})
+  const plate=new T.MeshPhongMaterial({color:0x23333b})
   const g=new T.Group()
-  const ring=new T.Mesh(new T.TorusGeometry(.31,.078,8,16),accent)
-  const core=new T.Mesh(new T.OctahedronGeometry(.285),accent)
-  g.add(ring,core);g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
- }
- const viewModel=new T.Group(), rigs=new Map<Item,T.Group>()
- const finish=new T.MeshStandardMaterial({color:0x515c62,metalness:.38,roughness:.47})
- const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
- function piece(g:T.Group,x:number,y:number,z:number,w:number,h:number,d:number,m:T.Material){
-  const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o)
- }
- for(const [i,item] of agents.entries()){
-  const g=new T.Group()
-  if(item==='melee'){piece(g,0,0,0,.063,.29,.062,finish);piece(g,0,.14,-.005,.108,.072,.09,vivid)}
-  else if(item==='healing'){piece(g,0,0,0,.165,.105,.144,finish);piece(g,0,.054,0,.087,.01,.028,vivid);piece(g,0,.054,0,.024,.01,.091,vivid)}
-  else{
-   const length=[.19,.37,.26,.34,.48][i]??.2
-   piece(g,0,0,-length*.25,.115,.075,length,finish);piece(g,0,.017,-length*.49,.067,.045,.12,vivid)
-   piece(g,0,-.07,.047,.061,.15,.10,finish);piece(g,0,-.05,-length*.35,.084,.037,.087,vivid)
-   if(item==='marksman')piece(g,0,.057,-.08,.055,.048,.13,finish)
+  const disc=new T.Mesh(new T.CylinderGeometry(.43,.43,.065,32),plate)
+  disc.rotation.x=Math.PI/2
+  g.add(disc)
+  for(const radius of [.075,.22,.36]){
+   const band=new T.Mesh(new T.TorusGeometry(radius,radius<.1?.064:.015,6,32),accent)
+   band.position.z=.035;g.add(band)
   }
-  rigs.set(item,g);viewModel.add(g)
+  g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
  }
- const flare=new T.Mesh(new T.OctahedronGeometry(.046),new T.MeshBasicMaterial({color:0xffc178}))
- flare.position.set(0,.019,-.38);flare.visible=false;viewModel.add(flare)
- camera.add(viewModel);s.add(camera)
+ const drawEquipment=createEquipment()
+ const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
  function applyGear(g:Gear){
   gear=g
-  if(g.health<lastHealth&&active)soundscape.cue('hurt');lastHealth=g.health
+  if(active&&(g.health<lastHealth||g.shield<lastShield)){
+   if(g.health<lastHealth)soundscape.cue('hurt')
+   hurtTime=.34
+  }
+  lastHealth=g.health;lastShield=g.shield
   if(g.effect!==ammoEffect){ammoEffect=g.effect;if(active)soundscape.gear(g)
    if(isFire(g)){recoil=.028;flash=.065}
   }
@@ -144,14 +200,14 @@ async function init() {
   const pivot=new T.Group();pivot.position.set(x,-.43,0);const limb=new T.Mesh(limbShape,scarShade)
   limb.position.y=-.2;pivot.add(limb);parent.add(pivot);return pivot
  }
- let lastWaveText='',lastGearText=''
+ let lastWaveText=''
  function showWave(w?:WaveView){
   if(w){
    if(active&&w.wave>lastWave&&w.phase==='wave')soundscape.cue('wave')
    if(active&&lastWavePhase==='wave'&&w.phase==='breather')soundscape.cue('clear')
    lastWave=w.wave;lastWavePhase=w.phase
   }else{lastWave=0;lastWavePhase=''}
-  const summary=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' · '+w.remaining+' REMAINING'
+  const summary=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' / 5 · '+w.remaining+' REMAINING'
   if(summary!==lastWaveText){lastWaveText=summary;waveStatus.textContent=summary}
  }
  const targetPosition=new T.Vector3(),visibleCreatures=new Set<string>(),visibleTargets=new Set<string>()
@@ -177,7 +233,7 @@ async function init() {
     continue
    }
    labels.add(t.id)
-   const m=targetMeshes.get(t.id);if(m){m.visible=t.hp>0;m.scale.setScalar(.78+.22*t.hp/80)}
+   const m=targetMeshes.get(t.id);if(m){m.visible=t.hp>0;m.rotation.y=Math.atan2(player.position().x-t.x,player.position().z-t.z)}
   }
   for(const [id,m] of targetMeshes)if(!labels.has(id))m.visible=false
   for(const [id,m] of creatures)if(!alive.has(id)){s.remove(m);creatures.delete(id)}
@@ -198,7 +254,22 @@ async function init() {
    teamList.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
   }
  }
- const peers=new Map<string,{mesh:T.Mesh;target:T.Vector3}>()
+ const peers=new Map<string,{mesh:T.Group;target:T.Vector3;body:T.Mesh}>()
+ let avatar:T.Object3D|undefined,avatarPending=false
+ function hydratePeer(mesh:T.Group,body:T.Mesh){
+  if(!avatar||mesh.getObjectByName('Annex avatar'))return
+  const skin=cloneRig(avatar);skin.name='Annex avatar';skin.position.y=-.83
+  mesh.add(skin);body.visible=false
+ }
+ function loadAvatar(){
+  if(avatarPending)return;avatarPending=true
+  void new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'relay/security-worker.glb').then(g=>{
+   avatar=g.scene
+   const idle=g.animations.find(a=>a.name==='Idle_Gun')
+   if(idle){const mixer=new T.AnimationMixer(avatar);mixer.clipAction(idle).play();mixer.update(.1)}
+   for(const peer of peers.values())hydratePeer(peer.mesh,peer.body)
+  }).catch(()=>{})
+ }
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
  const meshMat=new T.MeshStandardMaterial({color:0xdb9b59,emissive:0x40230c,roughness:.65})
  const online=bindOnline(()=>{
@@ -208,12 +279,17 @@ async function init() {
    resetSession({mode:'menu'})
   }
   syncMenu()
- })
+ },legacyQa)
  online.onSnapshot(v=>{
-  if(online.resetSequence()||inputEpoch!==v.you.inputEpoch)resetNetworkInput(v.you.inputEpoch)
+  if(online.resetSequence()||inputEpoch!==v.you.inputEpoch){
+   resetNetworkInput(v.you.inputEpoch);security.show(undefined,false)
+  }
   pendingActions=pendingActions.filter(a=>a.id>v.you.actionAck)
-  applyGear(v.you.gear);showTeam(v.team,v.you.id)
-  showTargets(v.targets);showWave(v.wave);showOperation(v.operation,v.you.id,v.you.credits)
+  security.show(v.security,active)
+  applyGear(v.you.gear);showTeam(v.deathmatch?[]:v.team,v.you.id)
+  showTargets(v.targets);showWave(v.wave)
+  if(v.deathmatch)showMatch(v.deathmatch,v.you.id)
+  else showOperation(v.operation,v.you.id,v.you.credits)
   const me=v.players.find(x=>x.id===online.id())
   if(me){
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
@@ -227,36 +303,55 @@ async function init() {
    const {x,y,z}=other.state
    remote[other.id]=z
    let p=peers.get(other.id)
-   if(!p){const mesh=new T.Mesh(meshGeo,meshMat);mesh.position.set(x,y,z);s.add(mesh);p={mesh,target:new T.Vector3()};peers.set(other.id,p)}
+   if(!p){const mesh=new T.Group(),body=new T.Mesh(meshGeo,meshMat);mesh.add(body);mesh.position.set(x,y,z);s.add(mesh);p={mesh,body,target:new T.Vector3()};peers.set(other.id,p)}
+   if(v.deathmatch){loadAvatar();hydratePeer(p.mesh,p.body);p.mesh.rotation.y=other.yaw+Math.PI}
    p.target.set(x,y,z)
   }
   viewport.dataset.peers=JSON.stringify(remote)
  })
  function syncMenu(){
   if(active)return
+  overlay.inert=!results.hidden
+  overlay.classList.toggle('seated',online.isSeated())
+  overlay.classList.toggle('paused',session.mode==='survival'||session.mode==='training')
+  soloButton.hidden=!legacyQa||online.isSeated()||session.mode==='survival'
+  play.hidden=!legacyQa&&session.mode!=='online'
   soloButton.disabled=online.isSeated()
-  play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&finished(shownOperation)
-  play.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
+  soloButton.classList.toggle('primary',session.mode==='menu')
+  play.classList.toggle('primary',session.mode!=='menu')
+  notice.textContent=session.mode==='online'
+   ? matchEnded()?'Match ended.':'Match live. Opening the menu does not pause play.'
+   : online.isSeated()?'Ready up to join the match.'
+   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex · optional bots'
+  play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&matchEnded()
+  playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
    :online.isSeated()?'Waiting for host'
    :session.mode==='survival'?'Resume survival':session.mode==='training'?'Resume training':'Enter training yard'
   menuButton.hidden=online.isSeated()||session.mode==='menu'||!results.hidden
  }
  function pause(){
-  redraw=true;active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
-  overlay.hidden=false;hud.hidden=true
+  active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
+  overlay.hidden=false;hud.hidden=true;viewport.inert=true
+  closeTools();toggleScores(false)
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
   syncMenu()
  }
  function resetSession(next:Session){
   session=next;resetNetworkInput()
   soundscape.reset()
-  player.restore({...spawn,vy:0,grounded:false,jumpWasDown:false})
+  const useAnnex=next.mode==='online'?online.room()?.mode==='deathmatch':!legacyQa
+  player=useAnnex?matchPlayer:legacyPlayer??matchPlayer
+  annex.visible=useAnnex;yardStage.visible=!useAnnex
+  viewport.setAttribute('aria-label',useAnnex?'Foundry Annex arena':'3D training yard')
+  renderer.shadowMap.needsUpdate=true
+  player.restore({...useAnnex?deathmatchSpawns[0]:spawn,vy:0,grounded:false,jumpWasDown:false})
   yaw=0;pitch=0;eye=.65;range=makeRange()
-  gear=defaultGear();lastHealth=gear.health;ammoEffect=0;recoil=0;flash=0
+  gear=defaultGear();lastHealth=gear.health;lastShield=gear.shield;hurtTime=0;ammoEffect=0;recoil=0;flash=0
   for(const p of peers.values())s.remove(p.mesh)
   peers.clear();viewport.dataset.peers='{}';showTeam([],'')
-  showTargets(next.mode==='menu'||next.mode==='training'?range:[])
-  showWave();showOperation(undefined,'')
+  showTargets(legacyQa&&(next.mode==='menu'||next.mode==='training')?range:[])
+  security.show(undefined,false)
+  showWave();showOperation(undefined,'');showMatch(undefined,'')
   resultTitle.textContent='';resultDetails.textContent=''
   pause()
  }
@@ -272,16 +367,24 @@ async function init() {
  function enterGameplay(){
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
-  active=true;acc=0;overlay.hidden=true;hud.hidden=false;renderer.domElement.focus()
-  try{const lock=renderer.domElement.requestPointerLock?.();lock?.catch(()=>{hud.dataset.look='drag';document.querySelector('#controls')!.textContent='WASD · DRAG TO LOOK · R RELOAD · 1–7 EQUIP · ESC'})}catch{hud.dataset.look='drag'}
+  closeTools()
+  const mode=online.room()?.mode??session.mode
+  matchMode.textContent=mode==='deathmatch'?deathmatchMapName:mode==='training'?'Training yard':'Survival'
+  active=true;acc=0;overlay.hidden=true;hud.hidden=false;viewport.inert=false;renderer.domElement.focus()
+  const dragLook=()=>{hud.dataset.look='drag';document.querySelector('#aim-key')!.textContent='Drag'}
+  try{
+   const lock=renderer.domElement.requestPointerLock?.()
+   if(lock)void lock.catch(dragLook)
+   else dragLook()
+  }catch{dragLook()}
  }
  play.addEventListener('click',()=>{
-  if(play.disabled)return
+  if(play.disabled||(!legacyQa&&session.mode!=='online'))return
   if(session.mode==='menu')resetSession({mode:'training'})
   enterGameplay()
  })
  soloButton.addEventListener('click',()=>{
-  if(online.isSeated())return
+  if(!legacyQa||online.isSeated())return
   const d=document.querySelector<HTMLSelectElement>('#solo-difficulty')!.value
   resetSession({mode:'survival',wave:createSurvival(),operation:createOperation(),difficulty:d==='recruit'||d==='veteran'?d:'standard'})
   enterGameplay()
@@ -292,12 +395,17 @@ async function init() {
  document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===renderer.domElement){
    if(!active){document.exitPointerLock();return}
-   hud.dataset.look='locked'
+   hud.dataset.look='locked';document.querySelector('#aim-key')!.textContent='Mouse'
   }else if(hud.dataset.look==='locked'){hud.dataset.look='drag';if(active)pause()}
  })
  addEventListener('keydown',e=>{
   if(e.code==='Escape'&&active){pause();return}
   if(!active)return
+  if(e.code==='KeyB'&&match?.phase==='playing'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   if(!e.repeat)toggleScores(!scoresOpen)
+   return
+  }
+  if(e.target===scoreToggle)return
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
   keys.add(e.code)
   if(e.repeat||newActions.length+pendingActions.length>=MAX_PENDING_ACTIONS)return
@@ -310,7 +418,7 @@ async function init() {
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear();newActions=[]})
  document.addEventListener('mousemove',e=>{if(active&&(document.pointerLockElement===renderer.domElement||drag))look(e.movementX,e.movementY)})
  const pressed=(...codes:string[])=>codes.some(c=>keys.has(c))
- syncMenu();notice.textContent='Enter solo training or join a private multiplayer room.'
+ syncMenu()
  viewport.dataset.state='ready';camera.rotation.order='YXZ'
  renderer.setAnimationLoop(now=>{
   const dt=Math.min(.25,(now-last)/1000);last=now
@@ -326,7 +434,7 @@ async function init() {
     const jump=action?.kind==='jump'
     if(session.mode!=='online'){
      if(gear.health>0&&!finished(shownOperation))player.tick(input,step,jump)
-     const targets=session.mode==='survival'?session.wave.enemies:range
+     const targets=session.mode==='survival'?survivalTargets(session.wave):range
      if(session.mode==='training')advanceRange(range)
      if(!finished(shownOperation))stepGear(gear,{...input,...combat},player.position(),targets)
      if(session.mode==='survival'){
@@ -334,6 +442,7 @@ async function init() {
       const party=[{id:'solo',...player.position(),gear,interact:combat.interact,interactPressed:action?.kind==='interact'}]
       if(!finished(shownOperation)){tickSurvival(wave,party,difficulty);tickOperation(operation,wave,party)}
       showOperation(operationView(operation),'solo')
+      security.show(wave.security?relaySecurityView(wave.security,'solo'):undefined,active)
       showTargets(wave.enemies);showWave(waveView(wave))
      }else showTargets(targets)
      applyGear(gear)
@@ -359,19 +468,21 @@ async function init() {
   const p=player.position()
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
+  yard?.sky.position.copy(camera.position)
+  annexSky.position.copy(camera.position)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
   flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
-  viewModel.visible=active
-  viewModel.position.set(.215,-.205,-.38+(preferences.reducedMotion?0:recoil))
-  viewModel.rotation.x=!preferences.reducedMotion&&isReload(gear)&&gear.reloadTicks>0?-.36:0
-  flare.visible=!preferences.reducedMotion&&graphicsPresets[preferences.quality].flash&&flash>0&&tuning[gear.active].capacity>0
-  for(const [id,r] of rigs)r.visible=id===gear.active
-  const gearText=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
-  if(gearText!==lastGearText){
-   lastGearText=gearText;gearStatus.textContent=gearText
-   gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
+  showGear(gear)
+  if(active){
+   navigate(p.x,p.z,yaw,match?'deathmatch':shownOperation?.phase,gear.health>0)
+   hurtTime=Math.max(0,hurtTime-dt)
+   hud.classList.toggle('hurt',hurtTime>0&&!preferences.reducedMotion)
   }
-  if(active||redraw){renderer.render(s,camera);redraw=false}
+  if(active){
+   security.frame(dt,preferences.reducedMotion)
+   renderer.render(s,camera)
+   if(gear.health>0)drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
+  }
  })
 }
-init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';play.textContent='3D unavailable'})
+init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';playLabel.textContent='3D unavailable'})

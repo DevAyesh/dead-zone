@@ -1,5 +1,5 @@
 import { agents,isFire,isReload,type Gear } from '../../shared/src/combat'
-type Cue='wave'|'clear'|'extract'|'hurt'
+type Cue='wave'|'clear'|'extract'|'hurt'|'security-alert'|'security-release'
 export function createAudio(){
  let audio:AudioContext|undefined, master:GainNode|undefined, effects:GainNode|undefined, noise:AudioBuffer|undefined
  let masterVolume=1,sfxVolume=1
@@ -48,6 +48,8 @@ export function createAudio(){
  }
  function cue(c:Cue){
   if(c==='wave'){note(330,227,.16,.29);note(300,203,.15,.31,.23);return}
+  if(c==='security-alert'){note(490,719,.20,.13,0,'triangle');note(630,814,.18,.13,.16);return}
+  if(c==='security-release'){note(252,85,.28,.16,0,'triangle');grit(1100,.15);return}
   if(c==='hurt'){note(123,64,.20,.16,0,'triangle');return}
   const scores=c==='clear'?[392,494,588]:[440,554,659]
   scores.forEach((n,i)=>note(n,n*1.015,.17,.36,i*.085))

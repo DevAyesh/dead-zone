@@ -13,7 +13,7 @@ afterEach(async()=>{
 async function harness(clock=Date.now){
  const h=createServer()
  const origin='http://localhost:5173'
- const rooms=setupRooms(h,[origin],clock);close=()=>rooms.close()
+ const rooms=setupRooms(h,[origin],clock,{defaultMode:'training',allowLegacy:true});close=()=>rooms.close()
  await new Promise<void>(resolve=>h.listen(0,'127.0.0.1',resolve))
  const port=(h.address() as {port:number}).port
  return async (allowed=true)=>{

@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test'
 test('training range shoots, reloads, and switches arcade equipment',async ({page})=>{
- await page.goto('/')
+ await page.goto('/?legacy=1')
  const start=page.getByRole('button',{name:'Enter training yard'})
  await expect(start).toBeEnabled({timeout:20000})
  await start.click()

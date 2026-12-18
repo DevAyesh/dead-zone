@@ -7,7 +7,7 @@ test('real co-op survival applies server damage to own gear and public teammate 
   const [host,guest]=await Promise.all(contexts.map(c=>c.newPage()))
   const ws=[false,false]
   ;[host,guest].forEach((page,i)=>page.on('websocket',s=>{if(s.url().includes('transport=websocket'))ws[i]=true}))
-  await Promise.all([host.goto('/'),guest.goto('/')])
+  await Promise.all([host.goto('/?legacy=1'),guest.goto('/?legacy=1')])
   await host.getByLabel('Nickname').fill('Host')
   await host.getByRole('button',{name:'Create room'}).click()
   await expect(host.locator('#room-title')).toHaveText(/Room [A-F0-9]{10}/)

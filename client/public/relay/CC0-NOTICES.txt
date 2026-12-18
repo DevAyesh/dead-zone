@@ -1,0 +1,19 @@
+Foundry 07 relay encounter asset notices
+
+Security worker: Quaternius, Ultimate Modular Men Pack (CC0 1.0).
+https://quaternius.com/packs/ultimatemodularcharacters.html
+Source assembly: LuanDucate / Ducz.CharacterCreator, Worker.glb.
+https://github.com/LuanDucate/Ducz.CharacterCreator/blob/fcd215b58eec5c9ed97d0ba5f696d0e7dc085e08/public/models/Male/Worker.glb
+Modified: removed unused animation clips and buffers; workwear tinted in-game.
+
+Fictional blaster: Kenney, Blaster Kit (CC0 1.0).
+https://kenney-assets.itch.io/blaster-kit
+Self-contained GLB mirror: Hidencod / tge-assets, blaster-h.glb.
+https://github.com/Hidencod/tge-assets/blob/910146fb1a9e598f9eafd3bf0fa6ef8294d5f693/packs/blaster-kit/blaster-h.glb
+Modified: the game renders a muted material and amber band.
+
+Relay floor: ambientCG, Concrete 047 B (CC0 1.0).
+https://ambientcg.com/view?id=Concrete047B
+Modified: albedo only, downsampled and encoded to 768px WebP.
+
+CC0 legal text: https://creativecommons.org/publicdomain/zero/1.0/

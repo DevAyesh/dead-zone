@@ -7,7 +7,7 @@ import type { Admission, Reply, Room } from '../shared/src/protocol'
 it('removes the departing seat, revokes its resume token and lets the remaining host restart',async()=>{
  const server=createServer()
  const origin='http://localhost:5173'
- const rooms=setupRooms(server,[origin]), sockets:Socket[]=[]
+ const rooms=setupRooms(server,[origin],Date.now,{defaultMode:'training',allowLegacy:true}), sockets:Socket[]=[]
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve))
  const port=(server.address() as {port:number}).port
  async function connect(){

@@ -46,3 +46,17 @@ Survival mode advances server-owned creature movement, contact damage and wave
 state. The client receives visible creature and wave state, not navigation routes.
 Difficulty affects enemy health, speed and contact damage. The final Warden wave
 opens extraction. A team can still lose the relay or be wiped out. The host can reset a finished operation without losing the room's seats.
+
+## Current public mode: Deathmatch
+
+A normal room offers Foundry Annex free-for-all. At least one human and at least two total seats are required. The host can set 0–3 bots and a difficulty while in the lobby; connected humans have priority for the four seats. Bots are created only at match start, use no socket or rejoin credential, cannot be elected host, and are freed on lobby return or room deletion. A bot match pauses while all human players are disconnected, subject to the normal reconnect expiry. Bot inputs use the same simulated movement, gear, collision, score and respawn rules as humans; only human sockets receive private equipment snapshots.
+The host starts after everyone is ready. Player movement, obstacle collisions,
+hits, damage, score, elapsed time, respawns and the result are server-owned.
+Personalized snapshots carry a common scoreboard and each recipient's own
+gear. A score of 10 or the five-minute limit ends the round. Defeated players
+return after two seconds with a one-second protection window. Ties at time
+limit are draws. The room host can reopen the lobby after results.
+
+Earlier solo/training/survival sections in this repository describe a
+superseded prototype. Its checks use a test-only client opt-in and explicit
+server fixture settings. Do not enable those fixture settings for hosting.

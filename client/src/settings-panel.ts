@@ -1,17 +1,8 @@
 import { createSettings, graphicsPresets, settingRanges, type Quality, type Settings } from './settings'
 
-export function mountSettings(sensitivity:HTMLInputElement,onChange:(settings:Settings)=>void){
+export function mountSettings(onChange:(settings:Settings)=>void){
  const store=createSettings(()=>window.localStorage,window.matchMedia('(prefers-reduced-motion: reduce)').matches)
- const details=document.createElement('details')
- details.className='game-settings'
- const summary=document.createElement('summary')
- summary.textContent='Settings'
- const panel=document.createElement('fieldset')
- const legend=document.createElement('legend')
- legend.textContent='Game preferences'
- panel.append(legend)
- details.append(summary,panel)
- sensitivity.closest('label')!.replaceWith(details)
+ const panel=document.querySelector<HTMLFieldSetElement>('.game-settings fieldset')!
 
  const sync:Array<(settings:Settings)=>void>=[]
  function refresh(){
@@ -26,7 +17,8 @@ export function mountSettings(sensitivity:HTMLInputElement,onChange:(settings:Se
   panel.append(label)
   return label
  }
- function slider(key:keyof typeof settingRanges,text:string,unit:string,input=document.createElement('input')){
+ function slider(key:keyof typeof settingRanges,text:string,unit:string){
+  const input=document.createElement('input')
   const [min,max]=settingRanges[key]
   input.type='range';input.min=String(min);input.max=String(max);input.step='1'
   const output=document.createElement('span')
@@ -39,7 +31,7 @@ export function mountSettings(sensitivity:HTMLInputElement,onChange:(settings:Se
    input.setAttribute('aria-valuetext',output.textContent)
   })
  }
- slider('sensitivity','Mouse sensitivity','',sensitivity)
+ slider('sensitivity','Mouse sensitivity','')
  slider('fov','Field of view','°')
  slider('masterVolume','Master volume','%')
  slider('sfxVolume','Sound effects volume','%')

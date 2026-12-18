@@ -3,7 +3,7 @@ test('loads the training yard and responds to movement and pause', async ({ page
  const errors: string[] = []
  page.on('console', m=>{if(m.type()==='error')console.error(m.text())})
  page.on('pageerror', e => errors.push(e.message))
- await page.goto('/')
+ await page.goto('/?legacy=1')
  const view = page.locator('#viewport')
  const start = page.getByRole('button',{name:'Enter training yard'})
  await expect(start).toBeEnabled({timeout:20000})
