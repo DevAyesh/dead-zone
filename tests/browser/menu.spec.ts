@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test'
+
+test('all launch options fit on a laptop without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Enter training yard' })).toBeEnabled({ timeout: 20000 })
+  await page.evaluate(() => document.fonts.ready)
+  for (const name of ['Solo survival', 'Enter training yard', 'Create room', 'Join room']) {
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1, timeout: 1500 })
+  }
+})
+
+test('keyboard users can read the controls and return to launch options', async ({ page }) => {
+  await page.goto('/')
+  const controls = page.locator('summary').filter({ hasText: 'Controls' })
+  await controls.press('Enter')
+  await expect(page.getByText('Revive teammate')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(controls).toBeFocused()
+  await expect(page.getByText('Revive teammate')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Solo survival' })).toBeVisible()
+})
