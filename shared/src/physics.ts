@@ -17,8 +17,8 @@ export async function createPlayer(start=spawn) {
   state():PhysicsState { const p=body.translation();return {x:p.x,y:p.y,z:p.z,vy,grounded,jumpWasDown} },
   restore(p:PhysicsState) { body.setTranslation(p,true);body.setNextKinematicTranslation(p);vy=p.vy;grounded=p.grounded;jumpWasDown=p.jumpWasDown;world.step() },
   grounded: () => grounded,
-  tick(i: MovementInput, dt: number) {
-   if (i.jump && !jumpWasDown && grounded && !i.crouch) vy=6.1
+  tick(i: MovementInput, dt: number, jumpPressed?:boolean) {
+   if ((jumpPressed??(i.jump && !jumpWasDown)) && grounded && !i.crouch) vy=6.1
    jumpWasDown=i.jump
    vy=Math.max(-20,vy-18*dt)
    const m=movementVector(i)

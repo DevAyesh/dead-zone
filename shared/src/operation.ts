@@ -5,7 +5,7 @@ export const EXTRACTION = {x:13,z:-15,radius:2.5}
 const relay = {x:0,z:1,radius:2}
 const supplyCost=25, reviveTicks=60, bleedTicks=450, holdTicks=120
 type Seat = {credits:number;down:number;bleeding:number;dead:boolean;pressed:boolean}
-export type Participant = {id:string;x:number;z:number;gear:Gear;interact:boolean}
+export type Participant = {id:string;x:number;z:number;gear:Gear;interact:boolean;interactPressed?:boolean}
 type Pickup = {id:string;item:Item|'ammo';x:number;z:number;claimed:boolean}
 export type Operation = {phase:'defend'|'extracting'|'extracted'|'lost';players:Record<string,Seat>;awardWave:number;hold:number;relay:number;pickups:Pickup[]}
 export type OperationView={phase:Operation['phase'];relay:number;hold:number;seats:Record<string,{credits:number;down:number;dead:boolean}>;pickups:Pickup[]}
@@ -43,7 +43,7 @@ export function tickOperation(o:Operation,w:SurvivalState,party:Participant[]){
  }
  for(const p of live){
   const seat=o.players[p.id]!
-  const justPressed=p.interact&&!seat.pressed
+  const justPressed=p.interactPressed??(p.interact&&!seat.pressed)
   seat.pressed=p.interact
   if(justPressed&&nearby(p,SUPPLY,SUPPLY.radius)&&seat.credits>=supplyCost){
    seat.credits-=supplyCost;p.gear.shield=Math.min(100,p.gear.shield+25)

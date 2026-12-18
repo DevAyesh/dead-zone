@@ -1,0 +1,54 @@
+name: Game checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run Chromium regression tests
+        id: chromium
+        run: npm run e2e -- --trace retain-on-failure --reporter=line,html
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Upload failed browser test reports
+        if: failure() && steps.chromium.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-failure-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload passing desktop layout screenshots
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-desktop-layouts
+          path: test-results/**/training-*.png
+          if-no-files-found: warn
+          retention-days: 7

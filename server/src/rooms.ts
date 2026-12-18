@@ -1,23 +1,24 @@
+import { createActionBuffer } from '../../shared/src/action-buffer'
 import { randomBytes } from 'node:crypto'
 import {createOperation,tickOperation,operationView,type Operation} from '../../shared/src/operation'
 import {createSurvival,tickSurvival,waveView,type SurvivalState} from '../../shared/src/survival'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
-import { codeSchema,nicknameSchema,difficultySchema,modeSchema,controlsSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
+import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
 import { defaultGear, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
-type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt:number;gear:Gear}
-type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;emptyAt:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation}
+type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt?:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean}
+type State = {code:string;members:Map<string,Member>;host:string;difficulty:Difficulty;phase:Room['phase'];frame:number;targets:Target[];mode:Mode;survival:SurvivalState;operation:Operation}
 const FAILURE=(error:string):Reply<never>=>({ok:false,error})
-const authority = new Map<string,{until:number;count:number}>()
 const urlOrigin=(origin:string)=>{try{return new URL(origin).origin}catch{return ''}}
-export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[]) {
+export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[], clock=Date.now) {
+ const authority=new Map<string,{until:number;count:number}>()
  const accepted=new Set(origins.map(urlOrigin).filter(Boolean))
  const io=new Server(http,{transports:['websocket'],maxHttpBufferSize:8192,allowRequest:(req,cb)=>{
   const origin=req.headers.origin
   if(!origin||!accepted.has(origin)){cb('Origin not permitted',false);return}
-  const addr=req.socket.remoteAddress??'local',now=Date.now()
+  const addr=req.socket.remoteAddress??'local',now=clock()
   const prev=authority.get(addr)
   const e=prev&&prev.until>now?prev:{until:now+10000,count:0}
   if(authority.size>2048&&!prev){cb('Too many sessions',false);return}
@@ -27,28 +28,35 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
  const view=(r:State):Room=>({code:r.code,phase:r.phase,host:r.host,difficulty:r.difficulty,mode:r.mode,players:[...r.members.values()].map(({id,nickname,connected,ready})=>({id,nickname,connected,ready}))})
  const emit=(r:State)=>io.to(r.code).emit('room',view(r))
  const admission=(r:State,p:Member):Reply<Admission>=>({ok:true,data:{id:p.id,token:p.token,room:view(r)}})
+ const issueEpoch=()=>randomBytes(8).toString('hex')
+ const resetInput=(p:Member)=>{p.input=idle();p.seq=0;p.lastInput=0;p.inputEpoch=issueEpoch();p.actions=createActionBuffer();p.interactPressed=false}
  const connectedCount=()=>io.engine.clientsCount
  const admit=async(s:Socket,r:State,nickname:string,actor:Actor)=>{
-  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,offlineAt:0,gear:defaultGear()}
+  const p:Member={id:randomBytes(8).toString('hex'),token:randomBytes(24).toString('hex'),socketId:s.id,nickname,connected:true,ready:false,actor,input:idle(),seq:0,lastInput:0,gear:defaultGear(),inputEpoch:issueEpoch(),actions:createActionBuffer(),interactPressed:false}
   r.members.set(p.id,p);if(!r.host)r.host=p.id
   affiliation.set(s.id,{room:r,member:p})
   await s.join(r.code)
   if(!s.connected){detach(s.id);return FAILURE('Session disconnected. Try again.')}
   emit(r);return admission(r,p)
  }
+ function electConnectedHost(r:State){
+  if(r.members.get(r.host)?.connected)return
+  const current=[...r.members.values()].find(p=>p.connected)??r.members.get(r.host)??r.members.values().next().value
+  if(current)r.host=current.id
+ }
  function detach(socket:string){
   const f=affiliation.get(socket);if(!f)return
   affiliation.delete(socket)
   const {room:r,member:m}=f
-  m.connected=false;m.offlineAt=Date.now();m.lastInput=0;m.ready=false
-  if(![...r.members.values()].some(p=>p.connected))r.emptyAt=Date.now()
+  m.connected=false;m.offlineAt=clock();m.lastInput=0;m.ready=false
+  electConnectedHost(r)
   emit(r)
  }
  io.on('connection',s=>{
   if(connectedCount()>128){s.disconnect();return}
-  let pending=false, windowAt=Date.now(), events=0, inputWindow=Date.now(), inputs=0, floods=0
+  let pending=false, windowAt=clock(), events=0, inputWindow=clock(), inputs=0, floods=0
   const limited=()=>{
-   const now=Date.now()
+   const now=clock()
    if(now-windowAt>5000){windowAt=now;events=0}
    return ++events<=24
   }
@@ -70,7 +78,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
     if(!s.connected||rooms.size>=64){actor.dispose();return FAILURE('Room capacity reached or connection lost.')}
     let code:string
     do{code=randomBytes(5).toString('hex').toUpperCase()}while(rooms.has(code))
-    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,emptyAt:0,targets:makeRange(),mode:'training',survival:createSurvival(),operation:createOperation()}
+    const r:State={code,members:new Map(),host:'',difficulty:'standard',phase:'lobby',frame:0,targets:makeRange(),mode:'training',survival:createSurvival(),operation:createOperation()}
     rooms.set(code,r);return await admit(s,r,nickname,actor)
    }finally{pending=false}
   })
@@ -89,10 +97,12 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
   handler('resume',z.object({code:codeSchema,token:z.string().regex(/^[a-f0-9]{48}$/)}).strict(),async({code,token})=>{
    if(pending||affiliation.has(s.id))return FAILURE('Already in a room.')
    const r=rooms.get(code);const p=r&&[...r.members.values()].find(x=>x.token===token)
-   if(!r||!p||p.connected||Date.now()-p.offlineAt>60000)return FAILURE('Your previous session has expired.')
-   p.connected=true;p.socketId=s.id;p.lastInput=0;p.input=idle();p.seq=0;r.emptyAt=0
+   if(!r||!p||p.offlineAt!==undefined&&clock()-p.offlineAt>=60000)return FAILURE('Your previous session has expired.')
+   if(p.connected)return FAILURE('This seat is already connected.')
+   p.connected=true;p.socketId=s.id;p.offlineAt=undefined;resetInput(p)
    affiliation.set(s.id,{room:r,member:p});await s.join(r.code)
-   emit(r);return admission(r,p)
+   if(!s.connected){detach(s.id);return FAILURE('Session disconnected. Try again.')}
+   electConnectedHost(r);emit(r);return admission(r,p)
   })
   handler('ready',z.boolean(),ready=>{
    const f=affiliation.get(s.id)
@@ -113,6 +123,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    const f=affiliation.get(s.id)
    if(!f||f.room.phase!=='lobby'||f.room.host!==f.member.id)return FAILURE('Only the lobby host can start.')
    if([...f.room.members.values()].some(x=>!x.connected||!x.ready))return FAILURE('Wait until everyone is connected and ready.')
+   for(const p of f.room.members.values())resetInput(p)
    f.room.phase='playing';emit(f.room);return {ok:true,data:undefined}
   })
   handler('lobby',z.null(),()=>{
@@ -122,50 +133,94 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
    let index=0
    for(const p of f.room.members.values()){
     p.actor.restore({x:index===0?0:index%2?1.75:-1.75,y:1,z:13-index*.75,vy:0,grounded:false,jumpWasDown:false})
-    index++;p.ready=false;p.gear=defaultGear();p.input=idle();p.seq=0;p.lastInput=0
+    index++;p.ready=false;p.gear=defaultGear();resetInput(p)
    }
    f.room.targets=makeRange();f.room.survival=createSurvival();f.room.operation=createOperation();f.room.frame=0
    f.room.phase='lobby';emit(f.room);return {ok:true,data:undefined}
+  })
+  handler('leave',z.null(),async()=>{
+   const f=affiliation.get(s.id)
+   if(!f)return FAILURE('Not in a room.')
+   const {room:r,member:p}=f
+   pending=true
+   try{
+    affiliation.delete(s.id);r.members.delete(p.id)
+    delete r.operation.players[p.id];p.actor.dispose()
+    if(r.members.size){
+     electConnectedHost(r)
+     emit(r)
+    }else rooms.delete(r.code)
+    await s.leave(r.code)
+    return {ok:true,data:undefined}
+   }finally{pending=false}
   })
   handler('ping-ms',z.null(),()=>({ok:true,data:undefined}))
   s.on('input',(raw:unknown)=>{
    const f=affiliation.get(s.id)
    if(!f||f.room.phase!=='playing')return
-   const now=Date.now()
+   const now=clock()
    if(now-inputWindow>1000){inputWindow=now;inputs=0;floods=0}
    if(++inputs>75){if(++floods>50)s.disconnect();return}
-   const v=controlsSchema.safeParse(raw)
-   if(!v.success||v.data.seq<=f.member.input.seq)return
-   f.member.input=v.data;f.member.lastInput=now
+   const v=inputPacketSchema.safeParse(raw)
+   if(!v.success||v.data.epoch!==f.member.inputEpoch||v.data.seq<=f.member.input.seq)return
+   const {actions,epoch,...controls}=v.data
+   if(actions)f.member.actions.accept(actions)
+   f.member.input=controls;f.member.lastInput=now
   })
   s.on('disconnect',()=>detach(s.id))
  })
  const timer=setInterval(()=>{
-  const now=Date.now()
+  const now=clock()
   for(const [id,e] of authority)if(e.until<now)authority.delete(id)
   for(const r of rooms.values()){
-   for(const p of r.members.values())if(!p.connected&&p.offlineAt&&now-p.offlineAt>60000){p.actor.dispose();r.members.delete(p.id)}
+   let expired=false
+   for(const p of r.members.values())if(!p.connected&&p.offlineAt!==undefined&&now-p.offlineAt>=60000){
+    p.actor.dispose();r.members.delete(p.id);delete r.operation.players[p.id];expired=true
+   }
    if(!r.members.size){rooms.delete(r.code);continue}
-   if(!r.members.has(r.host)){r.host=r.members.keys().next().value!;emit(r)}
+   if(expired){electConnectedHost(r);emit(r)}
    if(r.phase!=='playing')continue
    const targets=r.mode==='survival'?r.survival.enemies:r.targets
    if(r.mode==='training')advanceRange(targets)
    for(const p of r.members.values()){
-    const i=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
+    if(!p.connected)continue
+    const held=now-p.lastInput<250?p.input:idle(p.input.seq,p.input.yaw)
+    const action=p.connected?p.actions.take():undefined
+    const i={...held,jump:false,reload:action?.kind==='reload',equip:action?.kind==='equip'?action.item:undefined}
+    p.interactPressed=action?.kind==='interact'&&p.gear.health>0
     if(r.operation.phase!=='extracted'&&r.operation.phase!=='lost'){
-     if(p.gear.health>0)p.actor.tick(i,SIM_STEP)
+     if(p.gear.health>0)p.actor.tick(i,SIM_STEP,action?.kind==='jump')
      stepGear(p.gear,i,p.actor.position(),targets)
     }
     p.seq=p.input.seq
    }
    if(r.mode==='survival'){
-    const live=[...r.members.values()].filter(p=>p.connected).map(p=>({id:p.id,...p.actor.position(),gear:p.gear,interact:now-p.lastInput<250&&p.input.interact}))
+    const live=[...r.members.values()].filter(p=>p.connected).map(p=>({id:p.id,...p.actor.position(),gear:p.gear,interact:now-p.lastInput<250&&p.input.interact,interactPressed:p.interactPressed}))
     if(live.length&&r.operation.phase!=='extracted'&&r.operation.phase!=='lost'){tickSurvival(r.survival,live,r.difficulty);tickOperation(r.operation,r.survival,live)}
    }
    if(++r.frame%2===0){
-    const data:Snapshot={frame:r.frame,targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),wave:r.mode==='survival'?waveView(r.survival):undefined,operation:r.mode==='survival'?operationView(r.operation):undefined,players:[...r.members.values()].filter(x=>x.connected).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq}))}
-    io.to(r.code).volatile.emit('snapshot',data)
-    for(const p of r.members.values())if(p.connected)io.to(p.socketId).volatile.emit('gear',p.gear)
+    const connected=[...r.members.values()].filter(p=>p.connected)
+    const privateOperation=r.mode==='survival'?operationView(r.operation):undefined
+    const operation=privateOperation&&{...privateOperation,seats:Object.fromEntries(
+     Object.entries(privateOperation.seats).map(([id,{down,dead}])=>[id,{down,dead}]),
+    )}
+    const world:Omit<Snapshot,'you'>={
+     frame:r.frame,
+     team:[...r.members.values()].map(p=>{
+      const seat=operation?.seats[p.id]
+      return {id:p.id,nickname:p.nickname,connected:p.connected,health:p.gear.health,armor:p.gear.shield,
+       downed:p.gear.health===0&&!seat?.dead,revive:seat?.down??0,eliminated:seat?.dead??false}
+     }),
+     targets:(r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
+     wave:r.mode==='survival'?waveView(r.survival):undefined,operation,
+     players:connected.map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
+    }
+    for(const p of connected){
+     // One replaceable packet per transport. Sending a second volatile event
+     // can drop it immediately after the first write marks the socket busy.
+     const data:Snapshot={...world,you:{id:p.id,gear:p.gear,credits:privateOperation?.seats[p.id]?.credits??0,inputEpoch:p.inputEpoch,actionAck:p.actions.ack}}
+     io.sockets.sockets.get(p.socketId)?.volatile.emit('snapshot',data)
+    }
    }
   }
  },1000*SIM_STEP)
