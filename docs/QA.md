@@ -83,3 +83,9 @@ independent WebSocket clients, not rendering clients.
 - [ ] Invite friends before starting and confirm the server fills only the remaining seats. A guest cannot change the bot count.
 - [ ] Watch for bots navigating around cover, taking a moment to react, and losing their shot behind a wall. Run `npm test -- tests/deathmatch-bot.test.ts` for deterministic reaction, line of sight, reload, and arena navigation checks.
 - [ ] Check that bot eliminations count on the scoreboard and that bot matches do not alter a friends-only room. Keep four-human remote performance and physical-device playtesting separate from local automation.
+
+### Deathmatch scoreboard and sightline
+
+- Enter a match at 640×400 and 1280×720; the timer remains visible but the full table starts closed.
+- Open and close using **B** or the **Scores** button; the next server snapshot must not undo the choice. Opening the menu closes the table.
+- Score changes still arrive while the table is closed. End-of-match totals remain in the results dialog.

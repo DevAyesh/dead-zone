@@ -455,9 +455,14 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 .security-meter::after { content:''; position:absolute; inset:0; background:#ffcf91; transform-origin:left; transform:scaleX(var(--charge,0)) }
 .security-meter[hidden] { display:none }
 
-/* Deathmatch readouts stay in the mission corner, clear of the reticle. */
+/* Compact ongoing match status; full scores are a transient readout. */
 #dm-status,#dm-spawn,#dm-scores { background:var(--readout); padding:.42rem .55rem; margin-top:.3rem; border-right:2px solid var(--gold) }
-#dm-status { color:#ffce88; font-weight:700; font-variant-numeric:tabular-nums }
+#dm-status { display:flex; align-items:center; justify-content:space-between; gap:.5rem; text-align:left; color:#ffce88; font-weight:700; font-variant-numeric:tabular-nums }
+#dm-headline { font-size:.95em; line-height:1.3 }
+#dm-score-toggle { pointer-events:auto; flex:none; display:flex; align-items:center; gap:.25rem; min-height:24px; min-width:24px; padding:.24rem .32rem; font-size:.85em; text-transform:none; color:#f2f5f6; background:#26333b; border:1px solid #8a969a }
+#dm-score-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) { background:#394952; border-color:#ffd098 }
+#dm-score-toggle:focus-visible { outline:2px solid #ffd098; outline-offset:2px }
+#dm-score-toggle kbd { font-size:.9em; color:#ffd098 }
 #dm-spawn { color:#d9f3f1; font-weight:600 }
 #dm-scores { border-collapse:separate; border-spacing:.52rem .22rem; font-variant-numeric:tabular-nums; max-width:100%; color:#ecf3ee }
 #dm-scores td:first-child { overflow-wrap:anywhere; min-width:0 }

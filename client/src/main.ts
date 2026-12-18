@@ -91,15 +91,24 @@ async function init() {
  const resultButton=document.querySelector<HTMLButtonElement>('#result-close')!
  let reported='', match:DeathmatchView|undefined,lastMatchText='',lastScoreRows=''
  const dmStatus=document.querySelector<HTMLElement>('#dm-status')!,dmSpawn=document.querySelector<HTMLElement>('#dm-spawn')!
+ const dmHeadline=document.querySelector<HTMLElement>('#dm-headline')!
+ const scoreToggle=document.querySelector<HTMLButtonElement>('#dm-score-toggle')!
+ let scoresOpen=false
+ function toggleScores(open:boolean){
+  scoresOpen=open
+  scoreboard.hidden=!open
+  scoreToggle.setAttribute('aria-expanded',String(open))
+ }
+ scoreToggle.onclick=()=>{if(active&&match?.phase==='playing')toggleScores(!scoresOpen)}
  const scoreboard=document.querySelector<HTMLTableElement>('#dm-scores')!,scoreRows=scoreboard.tBodies[0]!
  const matchEnded=()=>finished(shownOperation)||match?.phase==='results'
  function showMatch(value:DeathmatchView|undefined,me:string){
   const prev=match;match=value
-  dmStatus.hidden=!value;scoreboard.hidden=!value;dmSpawn.hidden=true
-  if(!value){lastMatchText='';lastScoreRows='';scoreRows.replaceChildren();return}
+  dmStatus.hidden=!value;dmSpawn.hidden=true
+  if(!value){toggleScores(false);lastMatchText='';lastScoreRows='';scoreRows.replaceChildren();return}
   const clock=Math.floor(value.remainingSeconds/60)+':'+String(value.remainingSeconds%60).padStart(2,'0')
   const headline='DEATHMATCH · '+clock+' · FIRST TO '+value.scoreLimit
-  if(headline!==lastMatchText){lastMatchText=headline;dmStatus.textContent=headline}
+  if(headline!==lastMatchText){lastMatchText=headline;dmHeadline.textContent=headline}
   const own=value.rows.find(row=>row.id===me)
   const detail=own?.respawnSeconds!=null?'Respawning in '+own.respawnSeconds+' s':own?.protected?'Spawn protection':''
   dmSpawn.hidden=!detail||value.phase!=='playing'
@@ -323,7 +332,7 @@ async function init() {
  function pause(){
   active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
   overlay.hidden=false;hud.hidden=true;viewport.inert=true
-  closeTools()
+  closeTools();toggleScores(false)
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
   syncMenu()
  }
@@ -392,6 +401,11 @@ async function init() {
  addEventListener('keydown',e=>{
   if(e.code==='Escape'&&active){pause();return}
   if(!active)return
+  if(e.code==='KeyB'&&match?.phase==='playing'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   if(!e.repeat)toggleScores(!scoresOpen)
+   return
+  }
+  if(e.target===scoreToggle)return
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
   keys.add(e.code)
   if(e.repeat||newActions.length+pendingActions.length>=MAX_PENDING_ACTIONS)return

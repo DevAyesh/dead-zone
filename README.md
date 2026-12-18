@@ -25,7 +25,7 @@ Open `http://127.0.0.1:5173` once both the client and backend are running.
 
 2. Check `http://127.0.0.1:4100/health`. Open the game in a desktop browser and create a private room.
 3. For solo or mixed play, select **1–3 Bot opponents** and a **Bot difficulty**. Bots fill only unused seats when you start, so you can still invite friends using the room code. With bots **Off** (the default), at least two humans are required.
-4. Ready up and select **Start match** as host. Each player selects **Enter match**. The scoreboard shows eliminations and deaths. Refreshing the same tab can restore its seat within 60 seconds.
+4. Ready up and select **Start match** as host. Each player selects **Enter match**. Press **B** or choose **Scores** to see eliminations and deaths. Refreshing the same tab can restore its seat within 60 seconds.
 
 The local client forwards WebSockets to port 4100. For a separately hosted client, copy the settings you need from [client/.env.example](client/.env.example) and [server/.env.example](server/.env.example). Set `VITE_SERVER_URL` before building the client and allow its exact origin on the backend. See the [networking and remote test guide](docs/NETWORKING.md). This localhost setup does not expose the game to friends on another network.
 
@@ -36,6 +36,7 @@ The local client forwards WebSockets to port 4100. For a separately hosted clien
 | WASD, mouse | Move and aim. Drag to look if pointer lock is unavailable. |
 | Shift, Space, C | Sprint, jump, and crouch. Crouch lowers the view and speed; it does not shrink the collision capsule yet. |
 | Click, R, 1–7 | Use equipment, reload, or switch slots. |
+| B | Show or hide the Deathmatch scoreboard. |
 | Esc | Open the menu and release the cursor; the match continues. |
 
 Eliminated players return after two seconds and have one second of spawn protection. The host can return everyone to the lobby once results are shown. Use **Leave room** to release your seat. If a host disconnects, the next connected player takes over.

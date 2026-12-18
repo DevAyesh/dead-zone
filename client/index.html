@@ -34,7 +34,11 @@
       <div id="security-status" role="status" hidden></div>
       <div id="operation-status" aria-live="polite"></div>
       <div id="live-status" aria-live="polite"></div>
-      <div id="dm-status" hidden></div><div id="dm-spawn" role="status" hidden></div>
+      <div id="dm-status" hidden>
+        <strong id="dm-headline"></strong>
+        <button id="dm-score-toggle" type="button" aria-expanded="false" aria-controls="dm-scores" aria-keyshortcuts="B">Scores <kbd aria-hidden="true">B</kbd></button>
+      </div>
+      <div id="dm-spawn" role="status" hidden></div>
       <table id="dm-scores" hidden aria-label="Scoreboard"><thead><tr><th scope="col">Player</th><th scope="col">K</th><th scope="col">D</th></tr></thead><tbody></tbody></table>
     </div>
     <div id="interaction" role="status"></div>
