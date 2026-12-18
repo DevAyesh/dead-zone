@@ -1,31 +1,71 @@
 # Project Deadzone
 
-An original browser-based cooperative survival game. **M1 is solo training only.**
+A desktop-browser co-op survival shooter set in **Foundry 07**, an abandoned industrial research facility. Train solo or play in a private room with up to four players. Defend the relay, survive five waves, defeat the Warden, and hold the extraction zone.
 
-```bash
+**Status: playable prototype.** Movement, private rooms, arcade combat, and the survival loop are implemented. The Foundry art and audio have had a first pass. No public server is running.
+
+## Run locally
+
+**Prerequisites:** Node.js 22.12 or newer, npm, and a desktop browser with WebGL 2. From the repo root:
+
+```sh
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Use a desktop browser with WebGL 2. Select **Enter training yard**. WASD moves, Shift sprints, Space jumps, C crouches, and Esc pauses. Mouse aiming uses pointer lock; drag-to-look is available where locking is denied. Arrow keys also support forward/back and turning.
+Open `http://127.0.0.1:5173`. Choose **Enter training yard** to try the controls or **Solo survival** to start a run. Solo mode does not need the multiplayer server.
 
-- `npm run typecheck`, `npm test`, `npm run build`
-- Browser QA: `npx playwright install chromium`, then `npm run e2e`.
-- `npm run server` starts the local JSON health check at `http://127.0.0.1:4100/health`.
-- Client, server, and shared packages are separate. The yard meshes and colliders come from the same shared level layout.
-- The crouch lowers camera height and walking speed; the collision capsule is unchanged in M1.
-- The yard uses original procedural geometry and materials. No external art or audio included.
+### Play with another browser on the same computer
 
-## Milestones
+1. Keep the client running and start the backend in a second terminal:
 
-1. Solo rendering, movement and collision.
-2. Private room and real two-browser synchronization; prove the remote WebSocket path before building more assets.
-3. Fictional game combat.
-4. Infected enemies and waves.
-5. Co-op objectives and extraction.
-6. Original assets and audio.
-7. UX and settings.
-8. Profiling and QA.
-9. Local, Funnel, Vercel and VPS deployment guides.
+   ```sh
+   npm run server
+   ```
 
-No public endpoint is published in M1. A cloud browser test does not validate a player's Tailscale or VPS setup.
+2. Check `http://127.0.0.1:4100/health`. Then open the game in two separate browser profiles or one regular and one private window.
+3. Enter nicknames. Create a private room in one browser and join using its code in the other.
+4. Choose **Training** or **Survival**, ready up, then start as host. Select **Enter match** in both browsers. Refreshing the same tab can restore its seat within 60 seconds.
+
+The local client forwards WebSockets to port 4100. For a separately hosted client, copy the settings you need from [client/.env.example](client/.env.example) and [server/.env.example](server/.env.example). Set `VITE_SERVER_URL` before building the client and allow its exact origin on the backend. See the [networking and remote test guide](docs/NETWORKING.md). This localhost setup does not expose the game to friends on another network.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD, mouse | Move and aim. Drag to look if pointer lock is unavailable. |
+| Shift, Space, C | Sprint, jump, and crouch. Crouch lowers the view and speed; it does not shrink the collision capsule yet. |
+| Click, R, 1–7 | Use equipment, reload, or switch slots. |
+| E | Use credits at the amber supply ring. Hold E near a downed teammate to revive them. |
+| Esc | Pause solo play or release the cursor in multiplayer. |
+
+Walk over supply crates to collect them. After defeating the Warden, bring the surviving team to the green extraction ring and hold it to finish. The host can return the room to the lobby.
+
+## Checks and roadmap
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run e2e
+```
+
+The Foundry revision passed TypeScript, the production build, **20 Vitest tests**, and **6 Chromium checks** on cloud Linux. Automated browser checks covered room and movement behavior with up to four independent sessions. They did not verify a full human four-player extraction run, Windows runtime, target-hardware FPS, Docker, or a remote Tailscale connection. See [QA evidence](docs/QA.md).
+
+| Milestone | Status |
+| --- | --- |
+| [M1–M5](https://github.com/DevAyesh/dead-zone/issues?q=is%3Aissue+is%3Aopen) | Playable prototype: movement, rooms, combat, waves, and extraction |
+| [M6](https://github.com/DevAyesh/dead-zone/issues/6) | First art and audio pass; expanded interiors and production rigs still open |
+| [M7](https://github.com/DevAyesh/dead-zone/issues/7) | UI, settings, and accessibility polish pending |
+| [M8](https://github.com/DevAyesh/dead-zone/issues/8) | Performance benchmarks and broader QA pending |
+| [M9](https://github.com/DevAyesh/dead-zone/issues/9) | Final deployment instructions, Docker verification, and remote playtest pending |
+
+## Repository
+
+- [client](client): Vite and Three.js rendering, controls, lobby, HUD, and Web Audio.
+- [server](server): Express health endpoint, Socket.IO rooms, and authoritative match state.
+- [shared](shared): TypeScript protocol, Rapier movement, level geometry, and gameplay rules.
+- [Design](docs/DESIGN.md), [architecture decision](docs/adr/0001-server-authoritative-matches.md), and [original asset provenance](docs/ASSETS.md).
+
+Changes land through pull requests. Use meaningful conventional commits and record which checks ran in the PR.

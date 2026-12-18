@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { movementVector, type MovementInput } from '../shared/src/facility'
-import { createPlayer } from '../client/src/player'
+import { createPlayer } from '../shared/src/physics'
 const idle: MovementInput={strafe:0,forward:0,sprint:false,crouch:false,jump:false,yaw:0}
 const ticks=(p:Awaited<ReturnType<typeof createPlayer>>,n:number,i:MovementInput=idle)=>{for(let j=0;j<n;j++)p.tick(i,1/60)}
 describe('player movement',()=>{
