@@ -20,7 +20,7 @@
 .game-settings small{display:block;font-size:.73rem;color:#dddfd5}
 .game-settings small:empty{display:none}
 .game-settings summary:focus-visible,.game-settings select:focus-visible{outline:2px solid #fff;outline-offset:2px}
-/* Keep the stacked wordmark within the menu's content box, including its padding. */
+/* Leave room for wider system fonts in the stacked wordmark. */
 #overlay{container-type:inline-size}
-#overlay h1{font-size:min(6.5rem,19cqi)}
+#overlay h1{max-inline-size:100%;font-size:min(6.5rem,16cqi);overflow-wrap:anywhere}
 #team-status{position:absolute;top:3rem;right:1rem;max-width:min(45vw,18rem);padding:.5rem .65rem;list-style:none;background:#0b1214df;color:#dcf0ec;font:700 .7rem/1.45 monospace;border-right:2px solid #80cdb3;overflow-wrap:anywhere}#team-status[hidden]{display:none}
