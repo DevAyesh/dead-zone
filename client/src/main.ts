@@ -144,16 +144,19 @@ async function init() {
   const pivot=new T.Group();pivot.position.set(x,-.43,0);const limb=new T.Mesh(limbShape,scarShade)
   limb.position.y=-.2;pivot.add(limb);parent.add(pivot);return pivot
  }
+ let lastWaveText='',lastGearText=''
  function showWave(w?:WaveView){
   if(w){
    if(active&&w.wave>lastWave&&w.phase==='wave')soundscape.cue('wave')
    if(active&&lastWavePhase==='wave'&&w.phase==='breather')soundscape.cue('clear')
    lastWave=w.wave;lastWavePhase=w.phase
   }else{lastWave=0;lastWavePhase=''}
-  waveStatus.textContent=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' · '+w.remaining+' REMAINING'
+  const summary=!w?'':w.phase==='failed'?'SURVIVAL LOST':w.phase==='warden-defeated'?'WARDEN DEFEATED':w.phase==='breather'?'NEXT WAVE · '+w.next+'s':'WAVE '+w.wave+' · '+w.remaining+' REMAINING'
+  if(summary!==lastWaveText){lastWaveText=summary;waveStatus.textContent=summary}
  }
+ const targetPosition=new T.Vector3(),visibleCreatures=new Set<string>(),visibleTargets=new Set<string>()
  function showTargets(targets:Target[]){
-  const alive=new Set<string>(), labels=new Set<string>()
+  const alive=visibleCreatures,labels=visibleTargets;alive.clear();labels.clear()
   for(const t of targets){
    if(t.kind){
     alive.add(t.id)
@@ -170,7 +173,7 @@ async function init() {
      m.scale.setScalar(scale)
      m.position.set(t.x,t.y,t.z);creatures.set(t.id,m);s.add(m)
     }
-    if(m){m.visible=t.hp>0;m.position.lerp(new T.Vector3(t.x,t.y,t.z),.55);if(m.position.lengthSq()<.1)m.position.set(t.x,t.y,t.z)}
+    if(m){m.visible=t.hp>0;m.position.lerp(targetPosition.set(t.x,t.y,t.z),.55);if(m.position.lengthSq()<.1)m.position.set(t.x,t.y,t.z)}
     continue
    }
    labels.add(t.id)
@@ -363,8 +366,11 @@ async function init() {
   viewModel.rotation.x=!preferences.reducedMotion&&isReload(gear)&&gear.reloadTicks>0?-.36:0
   flare.visible=!preferences.reducedMotion&&graphicsPresets[preferences.quality].flash&&flash>0&&tuning[gear.active].capacity>0
   for(const [id,r] of rigs)r.visible=id===gear.active
-  gearStatus.textContent=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
-  gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
+  const gearText=itemLabels[gear.active]+' · '+(tuning[gear.active].capacity?gear.rounds[gear.active]+' / '+gear.reserve[gear.active]:gear.active==='healing'?gear.kits+' PATCHES':'MELEE')+' · HP '+gear.health+' · ARMOR '+gear.shield+(gear.reloadTicks?' · RELOADING':'')
+  if(gearText!==lastGearText){
+   lastGearText=gearText;gearStatus.textContent=gearText
+   gearStatus.dataset.ammo=String(gear.rounds[gear.active]);gearStatus.dataset.active=gear.active
+  }
   if(active||redraw){renderer.render(s,camera);redraw=false}
  })
 }
