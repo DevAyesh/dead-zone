@@ -38,12 +38,18 @@ it('real sockets play deathmatch, share scores, and respawn by server rules',asy
    expect(ok()).toBe(true)
   }
   await until(()=>!!last.get(host)?.deathmatch&&!last.get(guest)?.deathmatch?.rows.find(r=>r.id===joined.data.id)?.protected)
+  const hits=new Map<number,{damage:number;lethal:boolean}>()
+  host.on('snapshot',(v:Snapshot)=>{
+   for(const hit of v.deathmatch?.hits??[])if(hit.attacker===first.data.id&&hit.victim===joined.data.id)hits.set(hit.id,hit)
+  })
   const epoch=last.get(host)!.you.inputEpoch
   let seq=0
   await until(()=>last.get(host)?.deathmatch?.rows.find(r=>r.id===first.data.id)?.kills===1,()=>{
    host.emit('input',{...idle(++seq),epoch,fire:true})
   })
   await until(()=>last.get(guest)?.deathmatch?.rows.find(r=>r.id===joined.data.id)?.deaths===1)
+  expect([...hits.values()].reduce((sum,h)=>sum+h.damage,0)).toBe(125)
+  expect([...hits.values()].filter(h=>h.lethal)).toHaveLength(1)
   expect(last.get(guest)?.wave).toBeUndefined()
   expect(last.get(guest)?.operation).toBeUndefined()
   expect(last.get(guest)?.you.gear.health).toBe(0)

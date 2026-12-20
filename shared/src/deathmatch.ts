@@ -1,3 +1,10 @@
+import type { Item } from './combat'
+
+export type Hit = {
+  id:number; tick:number; attacker:string; victim:string; weapon:Item
+  damage:number; blood:boolean; lethal:boolean
+}
+
 export const DEATHMATCH_TICK_RATE = 30
 export const DEATHMATCH_SECONDS = 5 * 60
 export const DEATHMATCH_SCORE_LIMIT = 10
@@ -16,6 +23,8 @@ type Seat = {
 
 export type DeathmatchState = {
   phase: 'playing' | 'results'
+  hits: Hit[]
+  nextHit: number
   tick: number
   seats: Map<string, Seat>
   winnerId?: string
@@ -24,6 +33,7 @@ export type DeathmatchState = {
 
 export type DeathmatchView = {
   phase: DeathmatchState['phase']
+  hits: Hit[]
   remainingSeconds: number
   scoreLimit: number
   winnerId?: string
@@ -42,7 +52,7 @@ export type DeathmatchView = {
 const matchTicks = DEATHMATCH_SECONDS * DEATHMATCH_TICK_RATE
 
 export function createDeathmatch(): DeathmatchState {
-  return { phase: 'playing', tick: 0, seats: new Map() }
+  return { phase: 'playing', tick: 0, hits: [], nextHit: 1, seats: new Map() }
 }
 
 export function addSeat(state: DeathmatchState, id: string, nickname = id): void {
@@ -90,6 +100,8 @@ export function markElimination(state: DeathmatchState, killerId: string, victim
 export function tickDeathmatch(state: DeathmatchState): string[] {
   if (state.phase !== 'playing') return []
   state.tick++
+  // Repeat recent hits across volatile snapshots. IDs prevent duplicate playback.
+  while(state.hits.length&&state.hits[0].tick<=state.tick-15)state.hits.shift()
   if (state.tick >= matchTicks) {
     state.phase = 'results'
     state.endReason = 'timeLimit'
@@ -120,6 +132,7 @@ export function deathmatchView(state: DeathmatchState): DeathmatchView {
     }))
   return {
     phase: state.phase,
+    hits: state.hits.slice(),
     remainingSeconds: Math.ceil(Math.max(0, matchTicks - state.tick) / DEATHMATCH_TICK_RATE),
     scoreLimit: DEATHMATCH_SCORE_LIMIT, winnerId: state.winnerId, endReason: state.endReason, rows,
   }

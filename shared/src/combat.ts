@@ -34,14 +34,16 @@ function slab(p:Vector,v:Vector,b:Box) {
  }
  return l
 }
+export function surfaceDistance(origin:Vector,direction:Vector,geometry:readonly Box[]=facility){
+ return geometry.reduce((nearest,box)=>Math.min(nearest,slab(origin,direction,box)),Infinity)
+}
 /** Uses the same obstacle intersections as virtual hit detection. */
 export function hasSight(from:Vector,to:Vector,geometry:readonly Box[]):boolean{
  const delta={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
  return !geometry.some(box=>slab(from,delta,box)<1)
 }
 function lineHit(p:Vector,d:Vector,reach:number,targets:Target[],geometry:readonly Box[]){
- let best=reach,target:Target|undefined
- for(const b of geometry)best=Math.min(best,slab(p,d,b))
+ let best=Math.min(reach,surfaceDistance(p,d,geometry)),target:Target|undefined
  for(const t of targets){
   if(t.hp<=0)continue
   const x=t.x-p.x,y=t.y-p.y,z=t.z-p.z,along=x*d.x+y*d.y+z*d.z

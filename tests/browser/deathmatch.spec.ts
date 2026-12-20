@@ -40,12 +40,16 @@ test('public menu is deathmatch-only and two real players can score and respawn'
    const hostScore=host.getByRole('row',{name:/Host/})
    await expect(hostScore.getByRole('cell').nth(1)).toHaveText('1',{timeout:20000})
   }finally{await host.mouse.up()}
+  await expect(host.locator('#kill-feed')).toContainText('Host')
+  await expect(host.locator('#kill-feed')).toContainText('Guest')
+  await expect(host.locator('#viewport')).toHaveAttribute('data-bodies','1')
   const guestRow=guest.getByRole('row',{name:/Guest/})
   await expect(guestRow.getByRole('cell').nth(2)).toHaveText('1')
   // The victim is respawned by the server, with fresh gear and its point
   // history preserved. No test writes to the game state.
   await expect(guest.locator('#gear-status .health')).toHaveText(/HP 100/,{timeout:15000})
   await expect(guestRow.getByRole('cell').nth(2)).toHaveText('1')
+  await expect(host.locator('#viewport')).toHaveAttribute('data-bodies','0')
   expect(ws.size).toBe(2)
   try{
    await host.keyboard.press('b')

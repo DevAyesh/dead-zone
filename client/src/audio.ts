@@ -1,4 +1,4 @@
-import { agents,isFire,isReload,type Gear } from '../../shared/src/combat'
+import { type Item,isFire,isReload,type Gear } from '../../shared/src/combat'
 type Cue='wave'|'clear'|'extract'|'hurt'|'security-alert'|'security-release'
 export function createAudio(){
  let audio:AudioContext|undefined, master:GainNode|undefined, effects:GainNode|undefined, noise:AudioBuffer|undefined
@@ -39,11 +39,29 @@ export function createAudio(){
   sample.buffer=noise;gain.gain.value=volume
   sample.connect(filter);filter.connect(gain);gain.connect(effects);track(sample,filter,gain);sample.start()
  }
+ function shot(item:Item,gain:number){
+  switch(item){
+   case 'pistol':
+    grit(2600,.55*gain);note(390,115,.34*gain,.095,0,'triangle');break
+   case 'rifle':
+    grit(1250,.63*gain);note(175,52,.44*gain,.19)
+    note(810,180,.11*gain,.04,.054,'square');break
+   case 'smg':
+    grit(4050,.31*gain);note(540,145,.16*gain,.055,0,'sawtooth');break
+   case 'shotgun':
+    grit(620,.95*gain);grit(1950,.52*gain);note(128,34,.7*gain,.39)
+    note(340,110,.13*gain,.095,.28,'sawtooth');note(250,530,.1*gain,.085,.41,'square');break
+   case 'marksman':
+    grit(3300,.85*gain);note(230,42,.53*gain,.32)
+    for(const delay of [.13,.26,.39])note(760,96,.023*gain/delay,.21,delay,'triangle')
+    break
+   case 'melee':grit(440,.35*gain);note(530,93,.22*gain,.16);break
+   case 'healing':break
+  }
+ }
  function gear(g:Gear){
-  if(isFire(g)){const i=agents.indexOf(g.active)
-   note([255,203,291,146,340,560,380][i],[112,78,140,50,128,223,210][i],.38,.10,0,'triangle')
-   if(i<5)grit([1200,900,1510,680,1770][i],.34)
-  }else if(isReload(g)){note(670,530,.16,.062);note(460,330,.13,.056,.095);grit(1450,.13)}
+  if(isFire(g))shot(g.active,1)
+  else if(isReload(g)){note(670,530,.16,.062);note(460,330,.13,.056,.095);grit(1450,.13)}
   else note(580,745,.16,.095)
  }
  function cue(c:Cue){
@@ -54,10 +72,8 @@ export function createAudio(){
   const scores=c==='clear'?[392,494,588]:[440,554,659]
   scores.forEach((n,i)=>note(n,n*1.015,.17,.36,i*.085))
  }
- function distantShot(distance:number){
-  const volume=.24/(1+distance/12)
-  note(184,64,volume,.12,0,'triangle')
-  grit(840,volume)
+ function distantShot(distance:number,weapon:Item='rifle'){
+  shot(weapon,.64/(1+distance/12))
  }
  return {unlock,gear,cue,reset,distantShot,setVolumes(masterLevel:number,sfxLevel:number){
   masterVolume=masterLevel;sfxVolume=sfxLevel

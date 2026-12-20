@@ -267,7 +267,15 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
       stepGear(p.gear,i,p.actor.position(),opponents,deathmatchFacility,(t,power)=>{
        const victim=r.members.get(t.id)
        if(!victim||!seatCanTakeDamage(dm,t.id)||victim.gear.health<=0)return
+       const {health,shield}=victim.gear
        applyIncoming(victim.gear,power);t.hp=victim.gear.health
+       const damage=health+shield-t.hp-victim.gear.shield
+       const previous=dm.hits.at(-1)
+       // Coalesce pellets from the same shot, including partial armor absorption.
+       if(previous?.tick===dm.tick&&previous.attacker===p.id&&previous.victim===victim.id){
+        previous.damage+=damage;previous.blood ||= t.hp<health;previous.lethal=!t.hp
+       }else dm.hits.push({id:dm.nextHit++,tick:dm.tick,attacker:p.id,victim:victim.id,
+        damage,blood:t.hp<health,lethal:!t.hp,weapon:p.gear.active})
        if(!victim.gear.health)markElimination(dm,p.id,victim.id)
       })
      }
@@ -297,7 +305,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
      targets:(r.mode==='deathmatch'?[]:r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
      wave:r.mode==='survival'?waveView(r.survival):undefined,
      operation,deathmatch:dm?deathmatchView(dm):undefined,
-     players:connected.filter(p=>!dm||p.gear.health>0).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq,shot:isFire(p.gear)?p.gear.effect:undefined})),
+     players:connected.filter(p=>!dm||p.gear.health>0).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq,shot:isFire(p.gear)?p.gear.effect:undefined,weapon:p.gear.active})),
     }
     for(const p of connected){
      if(p.brain)continue

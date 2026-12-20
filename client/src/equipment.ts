@@ -138,7 +138,17 @@ export function createEquipment() {
     return group
   }
 
-  const flash=new T.Mesh(new T.OctahedronGeometry(.045),new T.MeshBasicMaterial({color:0xffdc82,toneMapped:false}))
+  const flash=new T.Group()
+  const core=new T.MeshBasicMaterial({color:0xfff6c9,toneMapped:false})
+  const flame=new T.MeshBasicMaterial({color:0xffa12b,toneMapped:false,transparent:true,opacity:.78,blending:T.AdditiveBlending})
+  const flare=new T.OctahedronGeometry(.042)
+  flash.add(new T.Mesh(flare,core))
+  for(let i=0;i<5;i++){
+    const ray=new T.Mesh(flare,flame)
+    ray.rotation.z=i*Math.PI/5
+    ray.scale.set(.32,1.8+(i%2)*.6,1.4)
+    flash.add(ray)
+  }
   stage.add(flash)
   let previous:T.Group|undefined
   return (renderer:T.WebGLRenderer,aspect:number,gear:Gear,recoil:number,firing:boolean,motion:boolean) => {
@@ -154,6 +164,8 @@ export function createEquipment() {
     rig.position.set(.16*Math.min(1,aspect/1.4), compact?-.117:-.16, (compact?-.43:-.53)+kick)
     flash.visible=firing && motion && !!tuning[item].capacity
     if(flash.visible){
+      flash.rotation.z=Math.random()*Math.PI
+      flash.scale.setScalar(item==='shotgun'?1.45:item==='smg'?.7:1)
       const muzzle={pistol:260,rifle:455,smg:330,shotgun:510,marksman:565,melee:0,healing:0}
       flash.position.set(0,.006,-muzzle[item]/1000).applyQuaternion(rig.quaternion).add(rig.position)
     }
