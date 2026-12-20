@@ -14,12 +14,12 @@ export type RelaySecurityView = {
 }
 
 export type RelaySecurity = {
- body:Target;phase:Phase;left:number;yaw:number;marked?:string;nextId:number;
+ direction:number;body:Target;phase:Phase;left:number;yaw:number;marked?:string;nextId:number;
  shot?:RelayShot;shotLife:number
 }
 
 export function createRelaySecurity():RelaySecurity {
- return {body:{id:'relay-security',...CENTER,hp:58,reset:0},phase:'idle',left:0,yaw:0,nextId:1,shotLife:0}
+ return {direction:1,body:{id:'relay-security',...CENTER,hp:58,reset:0},phase:'idle',left:0,yaw:0,nextId:1,shotLife:0}
 }
 
 export function relaySecurityView(s:RelaySecurity,viewer:string):RelaySecurityView {
@@ -50,5 +50,9 @@ export function tickRelaySecurity(s:RelaySecurity,players:readonly Player[],diff
   const d=Math.hypot(p.x-s.body.x,p.z-s.body.z)
   if(d<best){player=p;best=d}
  }
- if(player){orient(player);s.phase='warning';s.left=SECURITY_ALERT_TICKS;s.marked=player.id}
+ if(player){orient(player);s.phase='warning';s.left=SECURITY_ALERT_TICKS;s.marked=player.id;return}
+ // Short north-south patrol beside the relay.
+ if(Math.abs(s.body.z-CENTER.z)>=2)s.direction=-Math.sign(s.body.z-CENTER.z)
+ s.body.z+=s.direction*.045
+ s.yaw=s.direction>0?0:Math.PI
 }
