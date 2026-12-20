@@ -16,13 +16,15 @@ const difficultyRules={
 const heading=(from:Point,to:Point)=>Math.atan2(from.x-to.x,from.z-to.z)
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
+// Send the first opponent through the central lane and flank with the others.
+const openingPatrol=[0,6,7]
 const lastSightTicks=90
 const inView=Math.cos(Math.PI*.40)
 
 export function createBot(index:number) {
  return {index,yaw:wrap(index*2.1),pitch:0,target:'',seenAt:0,memoryUntil:0,lastSeen:undefined as Point|undefined,
   goal:undefined as Point|undefined,path:[] as Point[],routeAt:0,checkpoint:undefined as Point|undefined,
-  progressAt:0,patrol:(index*3+1)%deathmatchSpawns.length}
+  progressAt:0,patrol:openingPatrol[index%openingPatrol.length]}
 }
 
 export type DeathmatchBot=ReturnType<typeof createBot>
@@ -83,7 +85,7 @@ export function botControls(bot:DeathmatchBot, at:Position,gear:Gear,rivals:read
      if(fit>best){best=fit;input.forward=forward;input.strafe=strafe}
     }
    }
-  }else if(dist>3){
+  }else{
    const side=Math.floor((tick+bot.index*17)/35)%2?1:-1
    const x=Math.cos(bot.yaw)*side,z=-Math.sin(bot.yaw)*side
    if(clear(at,{x:at.x+x*.8,z:at.z+z*.8}))input.strafe=side

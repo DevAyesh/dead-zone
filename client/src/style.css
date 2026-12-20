@@ -10,13 +10,19 @@
   font-display: swap;
 }
 :root {
-  --gold: #ffb32c;
-  --ink: #0d110f;
+  --gold: #ff995f;
+  --hot: #ffbd91;
+  --panel: #19242bf2;
+  --steel: #354550;
+  --signal: #ff4834;
+  --glass-edge: #9bb9c259;
+  --grid: 8px;
+  --ink: #090f14;
   --white: #f5f3e9;
   --line: #cbd7d345;
   --label: Barlow, 'Arial Narrow', sans-serif;
   --gutter: clamp(24px, 6vw, 120px);
-  --space: clamp(10px, 1.5vh, 16px);
+  --space: calc(2 * var(--grid));
   font: 16px/1.4 system-ui, sans-serif;
   background: var(--ink);
   color: var(--white);
@@ -50,13 +56,13 @@ button, summary, .location, h2, legend, .solo-options, aside {
 }
 button {
   justify-content: center;
-  background: linear-gradient(105deg,#303735e8,#1c2323de);
+  background: var(--panel);
   padding: .68em .6em;
 }
 button.primary { background: var(--gold); color: var(--ink); border-color: transparent }
 button:enabled:hover, input:hover, select:hover { border-color: var(--gold) }
-button:enabled:hover { background: #383d37 }
-button.primary:enabled:hover { background: #ffca60 }
+button:enabled:hover { background: var(--steel) }
+button.primary:enabled:hover { background: var(--hot) }
 button:enabled:active { filter: brightness(.84) }
 :disabled { opacity: .58; cursor: default }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px }
@@ -68,7 +74,7 @@ button:enabled:active { filter: brightness(.84) }
   grid-template-rows: minmax(0, 1fr) auto;
   background:
     linear-gradient(0deg, #070b0bf5, transparent 20%),
-    linear-gradient(90deg, #080d0ee6, #070b0c88 31%, transparent 57%),
+    linear-gradient(90deg, var(--ink), var(--panel) 23%, transparent 65%),
     var(--ink) url(/foundry.webp) center top / cover;
 }
 .menu-scroll { display: flex; overflow: auto; padding: 1.5rem var(--gutter) 1rem }
@@ -99,7 +105,7 @@ h1 strong {
   width: fit-content;
   font: 400 27.25cqi/1.16 Anton, Impact, sans-serif;
   margin: .03em 0 0 -.015em;
-  mask-image: url(/wear.svg);
+  letter-spacing: -.015em;
 }
 #notice { font-size: clamp(14px, 3.8cqi, 18px); color: #d1d6d2; margin: .42rem 0 clamp(14px, 3.3vh, 40px) }
 .launch { display: grid; gap: var(--space) }
@@ -121,13 +127,7 @@ h1 strong {
   gap: .75em;
   font-size: clamp(20px, 5.65cqi, 27px);
 }
-.launch button.primary {
-  background-image: linear-gradient(110deg,#ffffff16,transparent 48%),repeating-linear-gradient(115deg,#492b000e 0 2px,transparent 2px 5px);
-  background-size: 100% 100%, 22% 100%;
-  background-repeat: no-repeat;
-  background-position: right;
-  clip-path: polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%);
-}
+.launch button.primary { border-left: var(--grid) solid var(--hot) }
 .launch button.primary:focus-visible { outline-color: var(--ink); outline-offset: -5px }
 .launch button:not(#solo-menu)::after {
   content: '';
@@ -436,7 +436,7 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 #hud.hurt { box-shadow: inset 0 0 8vmin #ee4e31ac }
 
 /* Combat readouts need contrast without dimming the playable scene. */
-#hud { --readout: #0c1418f2; --readout-edge: #a7b8be68 }
+#hud { --readout: var(--panel); --readout-edge: #a7b8be68 }
 .mode, #wave-status, #operation-status, #live-status, #team-status { background: var(--readout) }
 #wave-status, #operation-status, #gear-status, .vitals { border: 1px solid var(--readout-edge) }
 #gear-status, .vitals { background: var(--readout); border-radius: 3px; padding: .48em .64em; font-variant-numeric: tabular-nums }
@@ -457,17 +457,49 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 
 /* Compact ongoing match status; full scores are a transient readout. */
 #dm-status,#dm-spawn,#dm-scores { background:var(--readout); padding:.42rem .55rem; margin-top:.3rem; border-right:2px solid var(--gold) }
-#dm-status { display:flex; align-items:center; justify-content:space-between; gap:.5rem; text-align:left; color:#ffce88; font-weight:700; font-variant-numeric:tabular-nums }
+#dm-status { display:flex; align-items:center; justify-content:space-between; gap:.5rem; text-align:left; color:var(--hot); font-weight:700; font-variant-numeric:tabular-nums }
 #dm-headline { font-size:.95em; line-height:1.3 }
 #dm-score-toggle { pointer-events:auto; flex:none; display:flex; align-items:center; gap:.25rem; min-height:24px; min-width:24px; padding:.24rem .32rem; font-size:.85em; text-transform:none; color:#f2f5f6; background:#26333b; border:1px solid #8a969a }
-#dm-score-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) { background:#394952; border-color:#ffd098 }
-#dm-score-toggle:focus-visible { outline:2px solid #ffd098; outline-offset:2px }
-#dm-score-toggle kbd { font-size:.9em; color:#ffd098 }
+#dm-score-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) { background:#394952; border-color:var(--hot) }
+#dm-score-toggle:focus-visible { outline:2px solid var(--hot); outline-offset:2px }
+#dm-score-toggle kbd { font-size:.9em; color:var(--hot) }
 #dm-spawn { color:#d9f3f1; font-weight:600 }
 #dm-scores { border-collapse:separate; border-spacing:.52rem .22rem; font-variant-numeric:tabular-nums; max-width:100%; color:#ecf3ee }
 #dm-scores td:first-child { overflow-wrap:anywhere; min-width:0 }
-#dm-scores tr[data-own] { color:#ffd098 }
+#dm-scores tr[data-own] { color:var(--hot) }
 html:not([data-legacy-qa]) .solo-options,
 html:not([data-legacy-qa]) #solo-survival,
 html:not([data-legacy-qa]) .legacy-control,
 #dm-status[hidden],#dm-spawn[hidden],#dm-scores[hidden],#legacy-room-options[hidden],#play[hidden] { display:none }
+
+.optic { display: none }
+#hud:is([data-optic=scope],[data-optic=reflex]) .optic {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 48vmin;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: var(--grid) solid var(--ink);
+  box-shadow: 0 0 0 2px var(--steel), inset 0 0 0 2px var(--glass-edge), inset 0 0 5vmin var(--glass-edge);
+}
+#hud[data-optic=scope] .optic {
+  width: 84vmin;
+  box-shadow: 0 0 0 2px var(--steel), 0 0 0 100vmax var(--ink), inset 0 0 8vmin var(--ink);
+  background:
+    linear-gradient(var(--ink),var(--ink)) center / 100% 1px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) center / 1px 100% no-repeat,
+    repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 4vmin) center / calc(40vmin + 1px) 1.2vmin no-repeat,
+    repeating-linear-gradient(var(--ink) 0 1px,transparent 1px 4vmin) center / 1.2vmin calc(40vmin + 1px) no-repeat;
+}
+#hud:is([data-optic=scope],[data-optic=reflex]) .reticle {
+  background: var(--signal);
+  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+  box-shadow: 0 0 var(--grid) var(--signal);
+}
+#hud:is([data-optic=scope],[data-optic=reflex]) .reticle::before,
+#hud:is([data-optic=scope],[data-optic=reflex]) .reticle::after { display: none }

@@ -9,7 +9,7 @@ import {createSurvival,tickSurvival,waveView,survivalTargets,type SurvivalState}
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { codeSchema,nicknameSchema,difficultySchema,modeSchema,inputPacketSchema,botCountSchema,botsForSeats,idle,SIM_STEP,CAPACITY,type Room,type PlayerSummary,type Controls,type Difficulty,type Mode,type Reply,type Admission,type Snapshot } from '../../shared/src/protocol'
-import { defaultGear, applyIncoming, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
+import { isFire, defaultGear, applyIncoming, makeRange, advanceRange, stepGear, type Gear, type Target } from '../../shared/src/combat'
 import { createPlayer } from '../../shared/src/physics'
 type Actor = Awaited<ReturnType<typeof createPlayer>>
 type Member = PlayerSummary & {token:string;socketId:string;actor:Actor;lastInput:number;input:Controls;seq:number;offlineAt?:number;gear:Gear;inputEpoch:string;actions:ReturnType<typeof createActionBuffer>;interactPressed:boolean;spawnIndex:number;brain?:DeathmatchBot}
@@ -297,7 +297,7 @@ export function setupRooms(http:Parameters<Server['attach']>[0], origins:string[
      targets:(r.mode==='deathmatch'?[]:r.mode==='survival'?r.survival.enemies:targets).map(({id,x,y,z,hp,reset,kind,maxHp})=>({id,x,y,z,hp,reset,kind,maxHp})),
      wave:r.mode==='survival'?waveView(r.survival):undefined,
      operation,deathmatch:dm?deathmatchView(dm):undefined,
-     players:connected.filter(p=>!dm||p.gear.health>0).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq})),
+     players:connected.filter(p=>!dm||p.gear.health>0).map(p=>({id:p.id,state:p.actor.state(),yaw:p.input.yaw,seq:p.seq,shot:isFire(p.gear)?p.gear.effect:undefined})),
     }
     for(const p of connected){
      if(p.brain)continue
