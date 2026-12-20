@@ -15,6 +15,10 @@
   --panel: #19242bf2;
   --steel: #354550;
   --signal: #ff4834;
+  --loss: #ff806b;
+  --blood: #96162db8;
+  --caption: .875rem;
+  --title: clamp(40px,6vw,72px);
   --glass-edge: #9bb9c259;
   --grid: 8px;
   --ink: #090f14;
@@ -73,15 +77,18 @@ button:enabled:active { filter: brightness(.84) }
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   background:
-    linear-gradient(0deg, #070b0bf5, transparent 20%),
-    linear-gradient(90deg, var(--ink), var(--panel) 23%, transparent 65%),
-    var(--ink) url(/foundry.webp) center top / cover;
+    linear-gradient(0deg, var(--ink), transparent 22%),
+    linear-gradient(90deg, var(--ink), transparent 72%);
 }
 .menu-scroll { display: flex; overflow: auto; padding: 1.5rem var(--gutter) 1rem }
 .menu {
   margin-block: auto;
-  width: min(100%, clamp(350px, min(31vw, 51vh), 500px));
+  width: min(100%, clamp(392px, min(34vw, 55vh), 496px));
   container-type: inline-size;
+  padding: calc(3 * var(--grid));
+  border-left: 3px solid var(--gold);
+  background: var(--panel);
+  box-shadow: 0 8px 32px #0005;
 }
 h1 { text-transform: uppercase; line-height: 1 }
 h1 span {
@@ -89,7 +96,7 @@ h1 span {
   align-items: center;
   gap: .8em;
   color: var(--gold);
-  font: 700 5.2cqi/1 var(--label);
+  font: 700 var(--caption)/1 var(--label);
   letter-spacing: .5em;
 }
 h1 span::before, .location::after {
@@ -103,13 +110,14 @@ h1 span::before, .location::after {
 h1 strong {
   display: block;
   width: fit-content;
-  font: 400 27.25cqi/1.16 Anton, Impact, sans-serif;
+  font: 700 var(--title)/1 var(--label);
   margin: .03em 0 0 -.015em;
   letter-spacing: -.015em;
 }
 #notice { font-size: clamp(14px, 3.8cqi, 18px); color: #d1d6d2; margin: .42rem 0 clamp(14px, 3.3vh, 40px) }
 .launch { display: grid; gap: var(--space) }
 .solo-options { font-size: 1rem; color: #d7ddda }
+.rooms button.primary svg { color: var(--ink) }
 .solo-options svg, .rooms svg, .location svg { color: var(--gold) }
 .solo-options select {
   margin-left: auto;
@@ -144,16 +152,16 @@ h1 strong {
 .paused #solo-menu { order: -1 }
 .launch:has(#solo-survival[hidden]) .solo-options { display: none }
 .seated #notice { margin-bottom: 1rem }
-.seated h1 strong, .paused h1 strong { font-size: 17cqi }
+.seated h1 strong, .paused h1 strong { font-size: 40px }
 #overlay:not(.seated) .rooms { margin-top: clamp(20px, 3.6vh, 42px); border-top: 1px solid var(--line); padding-top: clamp(14px, 2.6vh, 28px) }
 .rooms h2 { font-size: clamp(18px, 4.9cqi, 23px); margin-bottom: .82em }
-.rooms small { font: 600 .75rem monospace; color: #bfc8c6; margin-left: auto }
+.rooms small { font: 700 var(--caption) var(--label); letter-spacing: .025em; color: #bfc8c6; margin-left: auto }
 .fields, .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space) }
 .fields { margin-bottom: var(--space) }
 .fields input, .fields select { width: 100%; font-size: .95rem; padding: .72em .85em }
 .fields input::placeholder { color: #b9c2be }
 .actions button { font-size: clamp(16px, 4.45cqi, 21px) }
-.actions button:enabled:hover svg { color: var(--white) }
+.actions button:not(.primary):enabled:hover svg { color: var(--white) }
 #room-view { margin-top: var(--space) }
 #room-title { color: var(--gold); letter-spacing: .13em }
 #room-players { list-style: none; margin-bottom: 1rem; overflow-wrap: anywhere }
@@ -218,7 +226,6 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 .seated #play:disabled { font-size: 1rem }
 .seated #play:disabled::after { display: none }
 @media (max-width: 1024px) {
-  #overlay { background-position: center, center, 66% top }
   .menu-scroll { background: linear-gradient(90deg,#080c0de6,transparent min(90%, 590px)) }
 }
 @media (max-width: 660px) {
@@ -229,7 +236,8 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 }
 @media (max-width: 510px) {
   :root { --gutter: 5vw }
-  #overlay { background-position: center, center, 79% top }
+  .rooms h2 { flex-wrap: wrap }
+  .rooms small { width: 100% }
   .menu-scroll { background: linear-gradient(0deg,#080d0ef5, #080d0e9e 72%, #080d0e66) }
   .menu { margin: auto auto 1rem }
   .solo-options select { font-size: .87rem }
@@ -245,7 +253,8 @@ dd { text-align: end; font-weight: 700; color: var(--gold) }
 @media (max-height: 690px) {
   :root { --space: 8px }
   .menu-scroll { padding-block: 14px }
-  h1 strong { font-size: 19cqi }
+  h1 strong { font-size: 40px }
+  .menu { padding: 16px }
   #notice { margin-bottom: 12px }
   .launch button { font-size: 1.12rem; padding-block: .55em }
   #overlay:not(.seated) .rooms { margin-top: 14px; padding-top: 12px }
@@ -503,3 +512,67 @@ html:not([data-legacy-qa]) .legacy-control,
 }
 #hud:is([data-optic=scope],[data-optic=reflex]) .reticle::before,
 #hud:is([data-optic=scope],[data-optic=reflex]) .reticle::after { display: none }
+
+/* Combat messages use the same condensed type and dark backing as the vitals. */
+#kill-feed, #damage-dealt, #damage-taken {
+  position: absolute;
+  font: 700 1em/1.2 var(--label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  text-shadow: 0 1px 3px var(--ink);
+}
+#kill-feed {
+  list-style: none;
+  left: var(--edge);
+  top: calc(var(--edge) + 12em);
+  max-width: 32vw;
+  overflow-wrap: anywhere;
+}
+#kill-feed li {
+  padding: 4px var(--grid);
+  margin-bottom: 4px;
+  background: var(--readout);
+  border-left: 2px solid var(--white);
+}
+#kill-feed [data-own=kill] { border-color: var(--gold); color: var(--hot) }
+#kill-feed [data-own=death], #damage-taken { border-color: var(--loss); color: var(--loss) }
+#damage-dealt, #damage-taken {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.25em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#damage-dealt { top: calc(50% - 64px) }
+#damage-taken { top: calc(50% + 40px) }
+#damage-dealt:not(:empty), #damage-taken:not(:empty) {
+  padding: 4px var(--grid);
+  background: var(--readout);
+}
+#damage-dealt[data-kind=kill] { color: var(--gold) }
+#damage-dealt[data-kind=armor] { color: var(--ice) }
+#damage-dealt:not(:empty)::after {
+  content: '';
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: linear-gradient(currentColor,currentColor) center/2px 100% no-repeat,
+              linear-gradient(currentColor,currentColor) center/100% 2px no-repeat;
+  mask: radial-gradient(circle, transparent 7px, black 8px);
+}
+.wound { position: absolute; inset: 0; pointer-events: none }
+.bleeding .wound {
+  background: radial-gradient(ellipse at 50% 48%,transparent 55%,var(--blood)),
+    radial-gradient(ellipse 2% 4% at 3% 67%,var(--blood) 35%,transparent 50%),
+    radial-gradient(ellipse 1% 2% at 5% 69%,var(--blood) 35%,transparent 50%),
+    radial-gradient(ellipse 3% 5% at 96% 40%,var(--blood) 35%,transparent 50%);
+}
+.firing .optic { outline: 2px solid var(--hot) }
+.firing .reticle { box-shadow: 0 0 12px 3px var(--gold) }
+@media (max-height: 540px) {
+  #kill-feed { top: 36%; font-size: var(--caption) }
+  #kill-feed li:nth-child(n+2) { display: none }
+}

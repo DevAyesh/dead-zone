@@ -42,8 +42,12 @@
       <table id="dm-scores" hidden aria-label="Scoreboard"><thead><tr><th scope="col">Player</th><th scope="col">K</th><th scope="col">D</th></tr></thead><tbody></tbody></table>
     </div>
     <div id="interaction" role="status"></div>
+    <div class="wound" aria-hidden="true"></div>
     <div class="optic" aria-hidden="true"></div>
     <div class="reticle" aria-hidden="true"></div>
+    <div id="damage-dealt"></div>
+    <div id="damage-taken"></div>
+    <ul id="kill-feed" aria-live="polite"></ul>
     <div id="gear-status" aria-live="off">
       <span class="weapon-name"></span><span class="divider"> · </span>
       <strong class="rounds"></strong>
@@ -96,7 +100,7 @@
               <input id="room-code" aria-describedby="room-status" aria-label="Room code" placeholder="Room code" maxlength="10" autocomplete="off" spellcheck="false">
             </div>
             <div class="actions">
-              <button id="room-create" disabled>
+              <button id="room-create" class="primary" disabled>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Create room
               </button>
               <button id="room-join" disabled>
@@ -151,7 +155,7 @@
             <dt>Optic</dt><dd>Hold right click</dd>
             <dt>Use equipment</dt><dd>Left click</dd>
             <dt>Reload</dt><dd>R</dd>
-            <dt>Switch equipment</dt><dd>1–7</dd>
+            <dt>Switch equipment</dt><dd>1–7 / scroll wheel</dd>
             <dt>Sprint</dt><dd>Shift</dd>
             <dt>Jump</dt><dd>Space</dd>
             <dt>Crouch</dt><dd>C</dd>

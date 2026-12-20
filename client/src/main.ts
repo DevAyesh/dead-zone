@@ -1,3 +1,4 @@
+import {createFeedback} from './feedback'
 import {createDeathmatchArena} from './deathmatch-arena'
 import {deathmatchFacility,deathmatchMapName,deathmatchSpawns} from '../../shared/src/deathmatch-map'
 import type {DeathmatchView} from '../../shared/src/deathmatch'
@@ -63,8 +64,10 @@ async function init() {
  const matchPlayer=await createPlayer(deathmatchSpawns[0],deathmatchFacility)
  let player=legacyPlayer??matchPlayer
  const keys=new Set<string>();let active=false,yaw=0,pitch=0,last=performance.now(),acc=0,eye=0.65,drag=false
- const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+ let nextPreview=0
+ const resize=()=>{nextPreview=0;renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize)
+ const feedback=createFeedback(s,viewport,hud)
  const soundscape=createAudio()
  const security=mountRelaySecurity(s,document.querySelector<HTMLElement>('#security-status')!,soundscape.cue)
  let preferences=defaultSettings()
@@ -83,7 +86,7 @@ async function init() {
   soundscape.setVolumes(next.masterVolume/100,next.sfxVolume/100)
  })
  let lastWave=0,lastWavePhase='',lastHealth=100,lastShield=25,hurtTime=0
- let aiming=false,held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
+ let shotPending=false,aiming=false,held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  let range=makeRange()
  const waveStatus=document.querySelector<HTMLElement>('#wave-status')!
  let session:Session={mode:'menu'}, shownOperation:OperationView|PublicOperation|undefined
@@ -179,7 +182,7 @@ async function init() {
    const band=new T.Mesh(new T.TorusGeometry(radius,radius<.1?.064:.015,6,32),accent)
    band.position.z=.035;g.add(band)
   }
-  g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
+  g.visible=legacyQa;g.position.set(t.x,t.y,t.z);targetMeshes.set(t.id,g);s.add(g)
  }
  const drawEquipment=createEquipment()
  const vivid=new T.MeshStandardMaterial({color:0xf6a65b,emissive:0x502800})
@@ -187,11 +190,15 @@ async function init() {
   gear=g
   if(active&&(g.health<lastHealth||g.shield<lastShield)){
    if(g.health<lastHealth)soundscape.cue('hurt')
+   feedback.incoming(lastHealth-g.health,lastShield-g.shield)
    hurtTime=.34
   }
   lastHealth=g.health;lastShield=g.shield
   if(g.effect!==ammoEffect){ammoEffect=g.effect;if(active)soundscape.gear(g)
-   if(isFire(g)){recoil=.028;flash=.065}
+   if(active&&isFire(g)){
+    recoil=g.active==='shotgun'||g.active==='marksman'?.052:.028
+    shotPending=true;flash=.095
+   }
   }
  }
  const bodyShape=new T.CapsuleGeometry(.235,.35,4,6),headShape=new T.IcosahedronGeometry(.20,1)
@@ -255,7 +262,7 @@ async function init() {
    teamList.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
   }
  }
- type Peer={mesh:T.Group;target:T.Vector3;body:T.Mesh;animate?:ReturnType<typeof animatePeer>;shot?:number;fired:boolean}
+ type Peer={mesh:T.Group;target:T.Vector3;body:T.Mesh;animate?:ReturnType<typeof animatePeer>;shot?:number;weapon?:Gear["active"];fired:boolean}
  const peers=new Map<string,Peer>()
  let avatar:GLTF|undefined,avatarPending=false
  function hydratePeer(peer:Peer){
@@ -295,8 +302,9 @@ async function init() {
    holding=holding.filter(i=>i.seq>me.seq);player.restore(me.state)
    if(gear.health>0&&!['lost','extracted'].includes(v.operation?.phase??''))for(const i of holding)player.tick(i,SIM_STEP,i.jump)
   }
+  if(v.deathmatch)feedback.read(v.deathmatch,v.you.id,peers,avatar,active,preferences.reducedMotion)
   const ids=new Set(v.players.filter(x=>x.id!==online.id()).map(x=>x.id))
-  for(const [id,p] of peers)if(!ids.has(id)){s.remove(p.mesh);peers.delete(id)}
+  for(const [id,p] of peers)if(!ids.has(id)){if(!feedback.retained(p.mesh))s.remove(p.mesh);peers.delete(id)}
   const remote:Record<string,number>={}
   for(const other of v.players){
    if(other.id===online.id())continue
@@ -306,7 +314,7 @@ async function init() {
    if(!p){const mesh=new T.Group(),body=new T.Mesh(meshGeo,meshMat);mesh.add(body);mesh.position.set(x,y,z);s.add(mesh);p={mesh,body,fired:false,shot:other.shot,target:new T.Vector3()};peers.set(other.id,p)}
    if(v.deathmatch){loadAvatar();hydratePeer(p);p.mesh.rotation.y=other.yaw+Math.PI}
    if(other.shot!==undefined&&other.shot!==p.shot)p.fired=true
-   p.shot=other.shot
+   p.weapon=other.weapon;p.shot=other.shot
    p.target.set(x,y,z)
   }
   viewport.dataset.peers=JSON.stringify(remote)
@@ -324,7 +332,7 @@ async function init() {
   notice.textContent=session.mode==='online'
    ? matchEnded()?'Match ended.':'Match live. Opening the menu does not pause play.'
    : online.isSeated()?'Ready up to join the match.'
-   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex · optional bots'
+   : session.mode!=='menu'?'Paused':legacyQa?'Defend the relay. Survive five waves. Extract.':'Private free-for-all · Foundry Annex'
   play.disabled=online.isSeated()&&!online.isLive()||session.mode==='online'&&matchEnded()
   playLabel.textContent=session.mode==='online'?(session.entered?'Resume match':'Enter match')
    :online.isSeated()?'Waiting for host'
@@ -340,7 +348,7 @@ async function init() {
  }
  function resetSession(next:Session){
   session=next;resetNetworkInput()
-  soundscape.reset()
+  soundscape.reset();feedback.reset();nextPreview=0;shotPending=false
   const useAnnex=next.mode==='online'?online.room()?.mode==='deathmatch':!legacyQa
   player=useAnnex?matchPlayer:legacyPlayer??matchPlayer
   annex.visible=useAnnex;yardStage.visible=!useAnnex
@@ -392,6 +400,15 @@ async function init() {
   enterGameplay()
  })
  renderer.domElement.tabIndex=0
+ renderer.domElement.addEventListener('wheel',e=>{
+  if(!active||e.ctrlKey||!e.deltaY||gear.health<=0)return
+  e.preventDefault()
+  if(newActions.length+pendingActions.length>=MAX_PENDING_ACTIONS)return
+  const queued=[...pendingActions,...newActions].reverse().find(action=>action.kind==='equip')
+  const current=queued?.kind==='equip'?queued.item:gear.active
+  const slot=(agents.indexOf(current)+agents.length+Math.sign(e.deltaY))%agents.length
+  newActions.push({kind:'equip',item:agents[slot]})
+ },{passive:false})
  renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault())
  // Mouse events report every button transition, including fire while aiming.
  renderer.domElement.addEventListener('mousedown',e=>{
@@ -449,7 +466,12 @@ async function init() {
      if(gear.health>0&&!finished(shownOperation))player.tick(input,step,jump)
      const targets=session.mode==='survival'?survivalTargets(session.wave):range
      if(session.mode==='training')advanceRange(range)
-     if(!finished(shownOperation))stepGear(gear,{...input,...combat},player.position(),targets)
+     if(!finished(shownOperation))stepGear(gear,{...input,...combat},player.position(),targets,undefined,(target,power)=>{
+      const damage=Math.min(target.hp,power)
+      target.hp-=damage
+      if(!target.hp)target.reset=75
+      feedback.confirm(damage,!target.hp,false)
+     })
      if(session.mode==='survival'){
       const {wave,operation,difficulty}=session
       const party=[{id:'solo',...player.position(),gear,interact:combat.interact,interactPressed:action?.kind==='interact'}]
@@ -475,7 +497,7 @@ async function init() {
   for(const p of peers.values()){
    const pos=p.mesh.position,{x,z}=pos
    pos.lerp(p.target,Math.min(1,dt*15))
-   if(active&&p.fired)soundscape.distantShot(pos.distanceTo(camera.position))
+   if(active&&p.fired)soundscape.distantShot(pos.distanceTo(camera.position),p.weapon)
    p.animate?.(Math.hypot(pos.x-x,pos.z-z),dt,p.fired,preferences.reducedMotion)
    p.fired=false
   }
@@ -496,7 +518,9 @@ async function init() {
   yard?.sky.position.copy(camera.position)
   annexSky.position.copy(camera.position)
   viewport.dataset.x=p.x.toFixed(3);viewport.dataset.y=p.y.toFixed(3);viewport.dataset.z=p.z.toFixed(3)
-  flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
+  feedback.frame(dt)
+  if(active&&shotPending&&!preferences.reducedMotion)feedback.fire(camera,gear.active,!!match,scoped,graphicsPresets[preferences.quality].flash)
+  shotPending=false
   showGear(gear)
   if(active){
    navigate(p.x,p.z,yaw,match?'deathmatch':shownOperation?.phase,gear.health>0)
@@ -507,7 +531,15 @@ async function init() {
    security.frame(dt,preferences.reducedMotion)
    renderer.render(s,camera)
    if(!scoped&&gear.health>0)drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
+  }else if(session.mode==='menu'&&now>=nextPreview){
+   camera.position.set(5,4,20)
+   camera.lookAt(-6,1.5,-6)
+   annexSky.position.copy(camera.position)
+   yard?.sky.position.copy(camera.position)
+   renderer.render(s,camera)
+   nextPreview=now+1000
   }
+  flash=Math.max(0,flash-dt);recoil=Math.max(0,recoil-dt*.17)
  })
 }
 init().catch(err=>{console.error(err);notice.textContent='This prototype needs WebGL 2 and a modern desktop browser.';playLabel.textContent='3D unavailable'})

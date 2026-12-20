@@ -34,3 +34,13 @@ test('right click holds an optic independently of firing',async({page},info)=>{
  await page.mouse.up({button:'right'})
  await expect(page.locator('.optic')).toBeHidden()
 })
+
+test('wheel cycles equipment in either direction and wraps',async({page})=>{
+ await page.goto('/?legacy=1')
+ await page.getByRole('button',{name:'Enter training yard'}).click()
+ await page.mouse.move(320,200)
+ for(const [delta,item] of [[120,'rifle'],[-120,'pistol'],[-120,'healing']] as const){
+  await page.mouse.wheel(0,delta)
+  await expect(page.locator('#gear-status')).toHaveAttribute('data-active',item)
+ }
+})
