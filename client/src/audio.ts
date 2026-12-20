@@ -54,7 +54,12 @@ export function createAudio(){
   const scores=c==='clear'?[392,494,588]:[440,554,659]
   scores.forEach((n,i)=>note(n,n*1.015,.17,.36,i*.085))
  }
- return {unlock,gear,cue,reset,setVolumes(masterLevel:number,sfxLevel:number){
+ function distantShot(distance:number){
+  const volume=.24/(1+distance/12)
+  note(184,64,volume,.12,0,'triangle')
+  grit(840,volume)
+ }
+ return {unlock,gear,cue,reset,distantShot,setVolumes(masterLevel:number,sfxLevel:number){
   masterVolume=masterLevel;sfxVolume=sfxLevel
   if(audio&&master&&effects){
    master.gain.setTargetAtTime(.22*masterVolume,audio.currentTime,.012)

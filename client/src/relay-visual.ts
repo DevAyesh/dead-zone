@@ -1,3 +1,4 @@
+import {createStride} from './stride'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { SECURITY_ALERT_TICKS,type RelaySecurityView } from '../../shared/src/relay-security'
@@ -8,6 +9,7 @@ const base=import.meta.env.BASE_URL+'relay/'
 export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:Cue)=>void){
  const root=new T.Group();root.visible=false;scene.add(root)
  const weapon=new T.Group();root.add(weapon)
+ let stride:ReturnType<typeof createStride>|undefined,lastZ=0
  let model:T.Object3D|undefined,mixer:T.AnimationMixer|undefined,action:T.AnimationAction|undefined
  let wrist:T.Object3D|undefined,current:RelaySecurityView|undefined,played='',lastShot=0,rel=0,notice=0,fired=false
  const label=document.createElement('span');label.className='security-label'
@@ -22,7 +24,7 @@ export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:C
  function load(){
   if(started)return;started=true
   Promise.all([loader.loadAsync(base+'security-worker.glb'),loader.loadAsync(base+'security-blaster.glb')]).then(([guard,blaster])=>{
-   model=guard.scene
+   model=guard.scene;stride=createStride(model)
    model.traverse(n=>{
     if(!(n instanceof T.Mesh))return
     n.castShadow=true;n.receiveShadow=true
@@ -55,7 +57,7 @@ export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:C
   load()
   const previous=current
   root.visible=true;root.position.set(view.x,0,view.z);weapon.visible=view.phase!=='offline'
-  if(!previous)root.rotation.y=view.yaw
+  if(!previous){root.rotation.y=view.yaw;lastZ=view.z}
   if(view.phase==='warning'&&view.focused&&previous?.phase!=='warning'&&audible)cue('security-alert')
   if(view.phase==='recover'&&previous?.phase==='warning'){notice=.75;fired=!!view.shot}
   if(view.phase==='warning')meter.style.setProperty('--charge',String(1-view.warning/SECURITY_ALERT_TICKS))
@@ -87,7 +89,8 @@ export function mountRelaySecurity(scene:T.Scene,status:HTMLElement,cue:(event:C
     action=next
    }
   }
-  mixer?.update(reducedMotion&&name==='Idle_Gun'?0:dt)
+  stride?.(Math.abs(root.position.z-lastZ),dt,()=>mixer?.update(reducedMotion&&name==='Idle_Gun'?0:dt))
+  lastZ=root.position.z
   root.updateMatrixWorld(true)
   if(wrist){wrist.getWorldPosition(grip);root.worldToLocal(grip);weapon.position.set(grip.x,grip.y+.02,grip.z+.14)}
   else weapon.position.set(.23,1.07,.32)

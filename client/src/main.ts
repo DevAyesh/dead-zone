@@ -3,7 +3,8 @@ import {deathmatchFacility,deathmatchMapName,deathmatchSpawns} from '../../share
 import type {DeathmatchView} from '../../shared/src/deathmatch'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
+import {animatePeer} from './stride'
+import type {GLTF} from 'three/addons/loaders/GLTFLoader.js'
 import { spawn, type MovementInput } from '../../shared/src/facility'
 import { createPlayer } from '../../shared/src/physics'
 import { agents, defaultGear, makeRange, advanceRange, stepGear, isFire, type Gear, type Target } from '../../shared/src/combat'
@@ -82,7 +83,7 @@ async function init() {
   soundscape.setVolumes(next.masterVolume/100,next.sfxVolume/100)
  })
  let lastWave=0,lastWavePhase='',lastHealth=100,lastShield=25,hurtTime=0
- let held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
+ let aiming=false,held=false,gear:Gear=defaultGear(),ammoEffect=0, recoil=0,flash=0
  let range=makeRange()
  const waveStatus=document.querySelector<HTMLElement>('#wave-status')!
  let session:Session={mode:'menu'}, shownOperation:OperationView|PublicOperation|undefined
@@ -254,20 +255,19 @@ async function init() {
    teamList.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
   }
  }
- const peers=new Map<string,{mesh:T.Group;target:T.Vector3;body:T.Mesh}>()
- let avatar:T.Object3D|undefined,avatarPending=false
- function hydratePeer(mesh:T.Group,body:T.Mesh){
-  if(!avatar||mesh.getObjectByName('Annex avatar'))return
-  const skin=cloneRig(avatar);skin.name='Annex avatar';skin.position.y=-.83
-  mesh.add(skin);body.visible=false
+ type Peer={mesh:T.Group;target:T.Vector3;body:T.Mesh;animate?:ReturnType<typeof animatePeer>;shot?:number;fired:boolean}
+ const peers=new Map<string,Peer>()
+ let avatar:GLTF|undefined,avatarPending=false
+ function hydratePeer(peer:Peer){
+  if(!avatar||peer.animate)return
+  peer.animate=animatePeer(peer.mesh,avatar)
+  peer.body.visible=false
  }
  function loadAvatar(){
   if(avatarPending)return;avatarPending=true
   void new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'relay/security-worker.glb').then(g=>{
-   avatar=g.scene
-   const idle=g.animations.find(a=>a.name==='Idle_Gun')
-   if(idle){const mixer=new T.AnimationMixer(avatar);mixer.clipAction(idle).play();mixer.update(.1)}
-   for(const peer of peers.values())hydratePeer(peer.mesh,peer.body)
+   avatar=g
+   for(const peer of peers.values())hydratePeer(peer)
   }).catch(()=>{})
  }
  const meshGeo=new T.CapsuleGeometry(.29,1,5,10)
@@ -303,8 +303,10 @@ async function init() {
    const {x,y,z}=other.state
    remote[other.id]=z
    let p=peers.get(other.id)
-   if(!p){const mesh=new T.Group(),body=new T.Mesh(meshGeo,meshMat);mesh.add(body);mesh.position.set(x,y,z);s.add(mesh);p={mesh,body,target:new T.Vector3()};peers.set(other.id,p)}
-   if(v.deathmatch){loadAvatar();hydratePeer(p.mesh,p.body);p.mesh.rotation.y=other.yaw+Math.PI}
+   if(!p){const mesh=new T.Group(),body=new T.Mesh(meshGeo,meshMat);mesh.add(body);mesh.position.set(x,y,z);s.add(mesh);p={mesh,body,fired:false,shot:other.shot,target:new T.Vector3()};peers.set(other.id,p)}
+   if(v.deathmatch){loadAvatar();hydratePeer(p);p.mesh.rotation.y=other.yaw+Math.PI}
+   if(other.shot!==undefined&&other.shot!==p.shot)p.fired=true
+   p.shot=other.shot
    p.target.set(x,y,z)
   }
   viewport.dataset.peers=JSON.stringify(remote)
@@ -330,7 +332,7 @@ async function init() {
   menuButton.hidden=online.isSeated()||session.mode==='menu'||!results.hidden
  }
  function pause(){
-  active=false;held=false;drag=false;keys.clear();newActions=[];acc=0
+  active=false;aiming=false;held=false;drag=false;keys.clear();newActions=[];acc=0
   overlay.hidden=false;hud.hidden=true;viewport.inert=true
   closeTools();toggleScores(false)
   if(document.pointerLockElement===renderer.domElement)document.exitPointerLock()
@@ -363,7 +365,7 @@ async function init() {
   if(!hostReturn.hidden)hostReturn.focus();else document.querySelector<HTMLButtonElement>('#room-leave')!.focus()
  }
  menuButton.onclick=returnToMenu
- function look(dx:number,dy:number){const ratio=preferences.sensitivity*.00046;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
+ function look(dx:number,dy:number){const ratio=preferences.sensitivity*.00046/camera.zoom;yaw-=dx*ratio;pitch=T.MathUtils.clamp(pitch-dy*ratio,-1.51,1.51)}
  function enterGameplay(){
   if(session.mode==='online')session.entered=true
   void soundscape.unlock()
@@ -390,8 +392,19 @@ async function init() {
   enterGameplay()
  })
  renderer.domElement.tabIndex=0
- renderer.domElement.addEventListener('pointerdown',(e)=>{drag=true;if(e.button===0&&active)held=true})
- addEventListener('pointerup',()=>{drag=false;held=false})
+ renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault())
+ // Mouse events report every button transition, including fire while aiming.
+ renderer.domElement.addEventListener('mousedown',e=>{
+  if(!active)return
+  drag=true
+  if(e.button===0)held=true
+  if(e.button===2)aiming=true
+ })
+ addEventListener('mouseup',e=>{
+  drag=e.buttons!==0
+  if(e.button===0)held=false
+  if(e.button===2)aiming=false
+ })
  document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===renderer.domElement){
    if(!active){document.exitPointerLock();return}
@@ -415,7 +428,7 @@ async function init() {
   else if(e.code==='Space')newActions.push({kind:'jump'})
   else if(e.code==='KeyE')newActions.push({kind:'interact'})
  })
- addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{held=false;keys.clear();newActions=[]})
+ addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{drag=aiming=held=false;keys.clear();newActions=[]})
  document.addEventListener('mousemove',e=>{if(active&&(document.pointerLockElement===renderer.domElement||drag))look(e.movementX,e.movementY)})
  const pressed=(...codes:string[])=>codes.some(c=>keys.has(c))
  syncMenu()
@@ -459,13 +472,25 @@ async function init() {
    }
    eye=T.MathUtils.lerp(eye,input.crouch?.26:.65,Math.min(1,dt*12))
   }else acc=0
-  for (const p of peers.values())p.mesh.position.lerp(p.target,Math.min(1,dt*15))
+  for(const p of peers.values()){
+   const pos=p.mesh.position,{x,z}=pos
+   pos.lerp(p.target,Math.min(1,dt*15))
+   if(active&&p.fired)soundscape.distantShot(pos.distanceTo(camera.position))
+   p.animate?.(Math.hypot(pos.x-x,pos.z-z),dt,p.fired,preferences.reducedMotion)
+   p.fired=false
+  }
   if(active)for(const m of creatures.values())if(m.visible){
    const phase=preferences.reducedMotion||!graphicsPresets[preferences.quality].decorativeMotion?0:now*.009+(m.position.x*.85)
    const left=m.getObjectByName('LeftStep'),right=m.getObjectByName('RightStep')
    if(left&&right){left.rotation.x=Math.sin(phase)*.36;right.rotation.x=-left.rotation.x}
   }
   const p=player.position()
+  const scoped=active&&aiming&&gear.health>0&&gear.active!=='healing'&&gear.active!=='melee'
+  const zoom=scoped?(gear.active==='marksman'?4:1.6):1
+  if(camera.zoom!==zoom){
+   camera.zoom=zoom;camera.updateProjectionMatrix()
+   hud.dataset.optic=zoom===4?'scope':scoped?'reflex':'off'
+  }
   camera.position.set(p.x,p.y+eye,p.z)
   camera.rotation.set(pitch,yaw,0)
   yard?.sky.position.copy(camera.position)
@@ -481,7 +506,7 @@ async function init() {
   if(active){
    security.frame(dt,preferences.reducedMotion)
    renderer.render(s,camera)
-   if(gear.health>0)drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
+   if(!scoped&&gear.health>0)drawEquipment(renderer,camera.aspect,gear,recoil,graphicsPresets[preferences.quality].flash&&flash>0,!preferences.reducedMotion)
   }
  })
 }
