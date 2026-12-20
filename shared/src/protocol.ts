@@ -3,7 +3,7 @@ import type { OperationView } from './operation'
 import type { RelaySecurityView } from './relay-security'
 import type { WaveView } from './survival'
 import { z } from 'zod'
-import { agents, type Gear, type Target } from './combat'
+import { agents, type Item, type Gear, type Target } from './combat'
 export const SIM_STEP = 1/30
 export const CAPACITY = 4
 export const botCountSchema=z.number().int().min(0).max(CAPACITY-1)
@@ -39,7 +39,7 @@ export type PlayerSummary = {id:string;nickname:string;connected:boolean;ready:b
 export type Room = {code:string;phase:'lobby'|'playing';host:string;difficulty:Difficulty;mode:Mode;botCount:number;players:PlayerSummary[]}
 export type PublicOperation = Omit<OperationView,'seats'> & { seats: Record<string,{down:number;dead:boolean}> }
 export type Teammate = Pick<PlayerSummary,'id'|'nickname'|'connected'> & {health:number;armor:number;downed:boolean;revive:number;eliminated:boolean}
-export type Snapshot = {frame:number; team:Teammate[]; targets:Target[];wave?:WaveView;security?:RelaySecurityView;deathmatch?:DeathmatchView;operation?:PublicOperation; you:{id:string;gear:Gear;credits:number;inputEpoch:string;actionAck:number}; players:Array<{id:string;state:PhysicsState;yaw:number;seq:number;shot?:number}>}
+export type Snapshot = {frame:number; team:Teammate[]; targets:Target[];wave?:WaveView;security?:RelaySecurityView;deathmatch?:DeathmatchView;operation?:PublicOperation; you:{id:string;gear:Gear;credits:number;inputEpoch:string;actionAck:number}; players:Array<{id:string;state:PhysicsState;yaw:number;seq:number;shot?:number;weapon?:Item}>}
 export type Admission = {id:string;token:string;room:Room}
 export type Reply<T=undefined> = {ok:true;data:T}|{ok:false;error:string}
 export const idle = (seq=0,yaw=0):Controls=>({strafe:0,forward:0,sprint:false,crouch:false,jump:false,yaw,seq,pitch:0,fire:false,reload:false,interact:false})
